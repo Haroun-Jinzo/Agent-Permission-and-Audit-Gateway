@@ -13,6 +13,7 @@ dependencies = [
     "canonicaljson>=2.0.0",
     "cryptography>=42.0.0",
     "pyyaml>=6.0",
+    "sqlglot>=30.35.0",
 ]
 
 [dependency-groups]
