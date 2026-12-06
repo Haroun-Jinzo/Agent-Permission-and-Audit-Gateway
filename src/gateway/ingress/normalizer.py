@@ -193,7 +193,7 @@ class RequestNormalizer:
         if not normalized_path.is_relative_to(normalized_root):
             raise RequestNormalizationError("path escapes its configured root")
         if normalized_path == normalized_root:
-            raise RequestNormalizationError(
+            raise RequestNormalizationError( 
                 "path must not be the same as the configured root"
             )
 
