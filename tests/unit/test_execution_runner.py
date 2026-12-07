@@ -2,27 +2,24 @@ from __future__ import annotations
 
 import pytest
 
-from gateway.ingress.normalizer import RequestNormalizer
-
-from gateway.execution.broker import (
-    CredentialBroker,
-    CredentialUnavailableError,
-)
-
 from gateway.decision.models import (
     DataLabel,
-    Decision,
     ToolCall,
     ToolManifest,
 )
 from gateway.decision.policy_engine import PolicyEngine
 from gateway.execution.adapters.base import ToolAdapter
 from gateway.execution.adapters.registry import AdapterRegistry
-from gateway.execution.broker import CredentialBroker
+from gateway.execution.broker import (
+    CredentialBroker,
+    CredentialUnavailableError,
+)
 from gateway.execution.runner import (
     ToolExecutionDenied,
     ToolExecutionService,
 )
+from gateway.ingress.normalizer import RequestNormalizer
+
 normalizer = RequestNormalizer(
     path_roots={"read_file.path": "/data/shared"},
 )
@@ -109,6 +106,7 @@ def make_runner(
         policy_engine=policy_engine,
         registry=registry,
         credential_broker=broker,
+        normalizer=normalizer,
     )
 
 
