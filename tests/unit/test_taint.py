@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from gateway.decision.models import DataLabel
-from gateway.decision.taint import TaskContext, TaintTracker
+from gateway.decision.taint import TaintTracker, TaskContext
 from gateway.infra.repository import connect_database
 
 
@@ -22,7 +22,7 @@ def task_database(tmp_path: Path) -> Path:
         / "migrations"
     )
     migration = migrations_dir / "001_initial.sql"
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     now_text = now.isoformat(timespec="microseconds").replace("+00:00", "Z")
     expires_text = (now + timedelta(hours=1)).isoformat(
         timespec="microseconds"
@@ -90,7 +90,7 @@ def test_task_context_labels_only_grow() -> None:
 
     # Exposed labels should be an immutable snapshot, not the backing set.
     with pytest.raises(AttributeError):
-        context.labels.add(DataLabel.SECRET)
+        getattr(context.labels, "add")(DataLabel.SECRET)  # noqa: B009
 
     assert not hasattr(context, "labels_storage")
 

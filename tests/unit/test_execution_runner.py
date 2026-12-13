@@ -8,6 +8,7 @@ from gateway.decision.models import (
     ToolManifest,
 )
 from gateway.decision.policy_engine import PolicyEngine
+from gateway.decision.taint import TaintTracker, TaskContext
 from gateway.execution.adapters.base import ToolAdapter
 from gateway.execution.adapters.registry import AdapterRegistry
 from gateway.execution.broker import (
@@ -23,6 +24,29 @@ from gateway.ingress.normalizer import RequestNormalizer
 normalizer = RequestNormalizer(
     path_roots={"read_file.path": "/data/shared"},
 )
+
+
+class InMemoryTaintTracker(TaintTracker):
+    def __init__(self) -> None:
+        super().__init__(":memory:")
+        self._context = TaskContext("test-task", "test-agent")
+
+    def get_task_context(self, task_id: str) -> TaskContext:
+        if task_id != self._context.task_id:
+            raise ValueError("task not found")
+        return self._context
+
+    def record_result(
+        self,
+        task_id: str,
+        labels: set[DataLabel],
+        *,
+        source_call_hash: str,
+    ) -> None:
+        if task_id != self._context.task_id:
+            raise ValueError("task not found")
+        self._context.add(labels)
+
 
 class FakeCredentialProvider:
     def __init__(self, credentials: dict[tuple[str, str], str]) -> None:
@@ -107,6 +131,7 @@ def make_runner(
         registry=registry,
         credential_broker=broker,
         normalizer=normalizer,
+        taint_tracker=InMemoryTaintTracker(),
     )
 
 
@@ -122,6 +147,7 @@ def test_runner_filters_adapter_result_and_preserves_labels() -> None:
 
     assert adapter.executed
     assert provider.calls == [("analyst", "echo")]
+    assert isinstance(response.data, dict)
     assert secret not in repr(response.data)
     assert response.data["message"] == (
         "adapter accidentally included [REDACTED]"

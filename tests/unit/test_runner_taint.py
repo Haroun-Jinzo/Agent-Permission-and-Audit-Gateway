@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from test_taint import task_database as task_database_fixture  # noqa: F401
+
 from gateway.decision.models import (
     DataLabel,
     Decision,
@@ -15,10 +17,8 @@ from gateway.execution.adapters.base import ToolAdapter
 from gateway.execution.adapters.registry import AdapterRegistry
 from gateway.execution.broker import CredentialBroker
 from gateway.execution.runner import ToolExecutionService
-from gateway.ingress.normalizer import RequestNormalizer
 from gateway.infra.repository import connect_database
-
-from test_taint import task_database
+from gateway.ingress.normalizer import RequestNormalizer
 
 
 class EmptyCredentialProvider:
@@ -85,9 +85,10 @@ def make_runner(database: Path, policy: RecordingPolicy) -> ToolExecutionService
         taint_tracker=TaintTracker(database),
     )
 
-
-def test_runner_uses_and_persists_task_taint(task_database: Path) -> None:
-    with connect_database(task_database) as connection:
+def test_runner_uses_and_persists_task_taint(
+    task_database_fixture: Path,  # noqa: F811
+) -> None:
+    with connect_database(task_database_fixture) as connection:
         connection.execute(
             """
             INSERT INTO task_labels (
@@ -98,7 +99,7 @@ def test_runner_uses_and_persists_task_taint(task_database: Path) -> None:
         )
 
     policy = RecordingPolicy()
-    runner = make_runner(task_database, policy)
+    runner = make_runner(task_database_fixture, policy)
     call = ToolCall(
         agent_id="agent-1",
         task_id="task-1",
@@ -114,7 +115,7 @@ def test_runner_uses_and_persists_task_taint(task_database: Path) -> None:
         DataLabel.UNTRUSTED,
     }
 
-    persisted = TaintTracker(task_database).get_task_context("task-1")
+    persisted = TaintTracker(task_database_fixture).get_task_context("task-1")
     assert persisted.labels == {
         DataLabel.CONFIDENTIAL,
         DataLabel.PUBLIC,
