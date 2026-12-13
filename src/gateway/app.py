@@ -1,0 +1,28 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from gateway.decision.policy_engine import PolicyEngine
+from gateway.decision.taint import TaintTracker
+from gateway.execution.adapters.registry import AdapterRegistry
+from gateway.execution.broker import CredentialBroker
+from gateway.execution.runner import (
+    ToolExecutionService,
+    build_request_normalizer,
+)
+
+
+def build_execution_service(
+    *,
+    db_path: str | Path,
+    policy_engine: PolicyEngine,
+    registry: AdapterRegistry,
+    credential_broker: CredentialBroker,
+) -> ToolExecutionService:
+    return ToolExecutionService(
+        policy_engine=policy_engine,
+        registry=registry,
+        credential_broker=credential_broker,
+        normalizer=build_request_normalizer(),
+        taint_tracker=TaintTracker(db_path),
+    )
