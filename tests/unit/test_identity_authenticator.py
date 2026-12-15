@@ -20,6 +20,7 @@ from gateway.ingress.authenticator import (
     AuthenticationError,
     Authenticator,
 )
+from gateway.ingress.rate_limiter import AgentLimits
 
 
 @pytest.fixture
@@ -223,12 +224,67 @@ def test_operator_starts_task_and_token_is_bound_to_it(
     assert authenticated.agent_id == registered.agent_id
     assert authenticated.task_id == task_id
     assert authenticated.role_id == registered.role_id
+    assert authenticated.role_name == "analyst"
+    assert authenticated.expires_at == datetime.fromisoformat(
+        issued.expires_at.replace("Z", "+00:00")
+    )
+    assert authenticated.limits == AgentLimits(
+        rate_limit_per_min=60,
+        max_concurrent=2,
+        max_pending_approvals=5,
+    )
 
     with pytest.raises(AuthenticationError):
         Authenticator(db_path).authenticate(
             token=issued.token,
             task_id="different-task",
         )
+
+
+def test_authenticated_context_uses_agent_limit_overrides(
+    identity_db: tuple[Path, Ed25519PrivateKey, str],
+) -> None:
+    db_path, private_key, key_id = identity_db
+    registered = register_test_agent(db_path, private_key, key_id)
+    task_id = str(uuid.uuid4())
+    expiry = datetime.now(timezone.utc) + timedelta(hours=2)
+    proof = make_proof(
+        private_key,
+        key_id,
+        action="task.start",
+        parameters={
+            "agent_id": registered.agent_id,
+            "task_id": task_id,
+            "expires_at": format_timestamp(expiry),
+        },
+    )
+    issued = Authenticator(db_path).start_task(
+        task_id=task_id,
+        agent_id=registered.agent_id,
+        expires_at=expiry,
+        proof=proof,
+    )
+
+    with connect_database(db_path) as connection:
+        connection.execute(
+            """
+            UPDATE agents
+            SET rate_limit_per_min = 12, max_pending_approvals = 0
+            WHERE agent_id = ?
+            """,
+            (registered.agent_id,),
+        )
+
+    authenticated = Authenticator(db_path).authenticate(
+        token=issued.token,
+        task_id=task_id,
+    )
+
+    assert authenticated.limits == AgentLimits(
+        rate_limit_per_min=12,
+        max_concurrent=2,
+        max_pending_approvals=0,
+    )
 
 
 def test_expired_token_is_rejected(

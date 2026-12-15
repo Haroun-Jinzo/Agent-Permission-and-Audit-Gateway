@@ -10,6 +10,9 @@ from gateway.execution.runner import (
     ToolExecutionService,
     build_request_normalizer,
 )
+from gateway.ingress.authenticator import Authenticator
+from gateway.ingress.rate_limiter import RateLimiter
+from gateway.ingress.service import IngressService
 
 
 def build_execution_service(
@@ -25,4 +28,23 @@ def build_execution_service(
         credential_broker=credential_broker,
         normalizer=build_request_normalizer(),
         taint_tracker=TaintTracker(db_path),
+    )
+
+
+def build_ingress_service(
+    *,
+    db_path: str | Path,
+    policy_engine: PolicyEngine,
+    registry: AdapterRegistry,
+    credential_broker: CredentialBroker,
+) -> IngressService:
+    return IngressService(
+        authenticator=Authenticator(db_path),
+        rate_limiter=RateLimiter(),
+        execution_service=build_execution_service(
+            db_path=db_path,
+            policy_engine=policy_engine,
+            registry=registry,
+            credential_broker=credential_broker,
+        ),
     )

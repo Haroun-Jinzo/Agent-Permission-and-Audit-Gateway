@@ -21,3 +21,19 @@ uv run ruff format --check .    # formatting
 uv run mypy                     # type check
 uv run pytest                   # tests
 ```
+
+## Rate limiting (V1)
+
+The `RateLimiter` component tracks request rate, concurrent executions, and
+pending approvals in process and independently per agent. A rolling 60-second
+request window is used, and requests that exceed a limit are rejected rather
+than queued. Pending-approval capacity remains occupied while an approval is
+`PENDING` or `APPROVED`, and should be released when it reaches a terminal
+state. `build_ingress_service` composes authentication, request admission,
+execution concurrency, and the tool runner; the deployment entry point must
+route tool calls through it. Pending-approval reservations are not yet wired to
+an approval lifecycle, so that cap is not enforced end to end. The limiter is
+not coordinated between gateway instances; running multiple instances can
+exceed configured limits. In-memory counters also reset on process restart,
+so startup must restore reservations for existing open approvals if they
+should count toward the cap.

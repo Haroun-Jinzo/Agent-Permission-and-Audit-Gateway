@@ -5,10 +5,9 @@ import secrets
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from gateway.infra.repository import connect_database
 from gateway.identity.registry import (
     IdentityError,
     IssuedToken,
@@ -18,23 +17,29 @@ from gateway.identity.registry import (
     utc_now,
     verify_operator_proof,
 )
+from gateway.infra.repository import connect_database
+from gateway.ingress.rate_limiter import AgentLimits
+
 
 class AuthenticationError(PermissionError):
     """Raised when an agent token is invalid or no longer usable."""
+
 
 @dataclass(frozen=True, slots=True)
 class AuthenticatedAgent:
     """Represents an authenticated agent with its associated identity and token information."""
     agent_id: str
     role_id: str
+    role_name: str
     task_id: str
     expires_at: datetime
+    limits: AgentLimits
 
 class Authenticator:
     """Handles the authentication of agents using tokens and operator proofs."""
 
     def __init__(self, db_path: str | Path, *, token_lifetime_seconds: int = 3600) -> None:
-        self.db_path = db_path
+        self.db_path = Path(db_path)
         self._token_issuer = TokenIssuer(lifetime_seconds=token_lifetime_seconds)
 
     def start_task(self, *, task_id: str, agent_id: str, expires_at: datetime, proof: OperatorProof) -> IssuedToken:
@@ -94,9 +99,17 @@ class Authenticator:
                 """
                 SELECT t.agent_id, t.task_id, t.expires_at, t.revoked_at,
                        a.role_id, a.status AS agent_status,
+                       r.name AS role_name,
+                       COALESCE(a.rate_limit_per_min, r.rate_limit_per_min)
+                           AS rate_limit_per_min,
+                       COALESCE(a.max_concurrent, r.max_concurrent)
+                           AS max_concurrent,
+                       COALESCE(a.max_pending_approvals, r.max_pending_approvals)
+                           AS max_pending_approvals,
                        task.status AS task_status, task.expires_at AS task_expires_at
                 FROM agent_tokens AS t
                 JOIN agents AS a ON a.agent_id = t.agent_id
+                JOIN roles AS r ON r.role_id = a.role_id
                 JOIN tasks AS task ON task.task_id = t.task_id
                 WHERE t.token_hash = ?
                 """,
@@ -123,8 +136,14 @@ class Authenticator:
         return AuthenticatedAgent(
             agent_id=str(row["agent_id"]),
             role_id=str(row["role_id"]),
+            role_name=str(row["role_name"]),
             task_id=str(row["task_id"]),
-            expires_at=str(row["expires_at"]),
+            expires_at=token_expiry,
+            limits=AgentLimits(
+                rate_limit_per_min=row["rate_limit_per_min"],
+                max_concurrent=row["max_concurrent"],
+                max_pending_approvals=row["max_pending_approvals"],
+            ),
         )
 
     def close_task(self, task_id: str, proof: OperatorProof) -> None:
