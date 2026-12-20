@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from gateway.identity.registry import OperatorProof, operator_message
 from gateway.settings import Settings
-from gatewayctl import agents, policies, tasks
+from gatewayclt import agents, approvals, policies, tasks
 
 def _load_operator_key(path: str) -> Ed25519PrivateKey:
     key_path = Path(path)
@@ -49,12 +49,13 @@ def _proof_factory(key_id: str, private_key: Ed25519PrivateKey,) -> Callable[[st
 
 def build_parser() -> argparse.ArgumentParser:
     settings = Settings.from_env()
-    parser = argparse.ArgumentParser(prog="gatewayclt")
+    parser = argparse.ArgumentParser(prog="gatewayctl")
     parser.add_argument("--database", default=str(settings.db_path), help="Gateway SQLite database path")
     commands = parser.add_subparsers(dest="command", required=True)
     agents.add_commands(commands)
     tasks.add_commands(commands)
     policies.add_commands(commands)
+    approvals.add_commands(commands)
     return parser
 
 def main(argv: list[str] | None=None) -> int:

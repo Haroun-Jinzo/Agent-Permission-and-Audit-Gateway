@@ -7,8 +7,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from gateway.identity.registry import operator_message
-from gatewayctl import agents as agents_cli
-from gatewayctl.main import main
+from gatewayclt import agents as agents_cli
+from gatewayclt.main import main
 
 
 def write_operator_key(path: Path) -> Ed25519PrivateKey:

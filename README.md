@@ -37,3 +37,21 @@ not coordinated between gateway instances; running multiple instances can
 exceed configured limits. In-memory counters also reset on process restart,
 so startup must restore reservations for existing open approvals if they
 should count toward the cap.
+
+## Approver CLI
+
+The approval API uses a distinct bearer token for each approver. Configure
+the gateway with a JSON object mapping registered approver IDs to unique
+tokens, then start the API against the gateway database:
+
+```bash
+export GATEWAY_APPROVER_API_TOKENS='{"approver-1":"replace-with-a-long-random-token"}'
+uv run gateway-approval-api --database ./gateway.sqlite3
+```
+
+For local development, set `GATEWAY_URL=http://127.0.0.1:8080` and
+`GATEWAY_APPROVER_API_TOKEN` to the matching token before running
+`gatewayctl approvals`. For remote approvers, expose the HTTP API only through
+a trusted TLS endpoint and set `GATEWAY_URL` to its HTTPS URL. Keep the
+approver's Ed25519 private key on the approver's machine; only its signature
+is submitted to the API.

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import gateway
-import gatewayctl
+import gatewayclt
 from gateway.settings import Settings, SettingsError
 
 pytestmark = pytest.mark.unit
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.unit
 
 def test_packages_import() -> None:
     assert gateway.__version__ == "0.1.0"
-    assert gatewayctl.__doc__
+    assert gatewayclt.__doc__
 
 
 def test_settings_defaults() -> None:
