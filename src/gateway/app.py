@@ -4,6 +4,7 @@ from pathlib import Path
 
 from gateway.decision.policy_engine import PolicyEngine
 from gateway.decision.taint import TaintTracker
+from gateway.evidence.audit import AuditWriter
 from gateway.execution.adapters.registry import AdapterRegistry
 from gateway.execution.broker import CredentialBroker
 from gateway.execution.runner import (
@@ -28,6 +29,7 @@ def build_execution_service(
         credential_broker=credential_broker,
         normalizer=build_request_normalizer(),
         taint_tracker=TaintTracker(db_path),
+        audit_writer_factory=lambda agent_id: AuditWriter(Path(db_path), agent_id),
     )
 
 
