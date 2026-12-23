@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
 from gateway.core.pipeline import (
+    PendingApproval,
     Pipeline,
-    PipelineApprovalRequired,
     ToolExecutionDenied,
 )
+from gateway.decision.approvals import ApprovalManager
 from gateway.decision.models import DataLabel, ToolCall, ToolManifest
 from gateway.decision.policy_engine import PolicyEngine
-from gateway.decision.taint import TaskContext, TaintTracker
+from gateway.decision.taint import TaintTracker, TaskContext
 from gateway.evidence.audit import AuditEntry
 from gateway.execution.adapters.base import ToolAdapter
 from gateway.execution.adapters.registry import AdapterRegistry
@@ -146,12 +149,46 @@ class FakeAuditSink:
         return self._entry(kind=kind, fields=fields, timestamp=timestamp)
 
 
+class FakeApprovalManager:
+    def __init__(
+        self,
+        events: list[str],
+        *,
+        consume_result: bool = True,
+    ) -> None:
+        self.events = events
+        self.consume_result = consume_result
+
+    def create_pending(
+        self,
+        call: ToolCall,
+        summary: str,
+        *,
+        risk: str,
+    ) -> SimpleNamespace:
+        self.events.append("approval:create")
+        assert summary == "policy decision"
+        assert risk == "low"
+        return SimpleNamespace(
+            approval_id="approval-1",
+            decision_deadline=datetime.now(UTC) + timedelta(minutes=30),
+        )
+
+    def consume(self, approval_id: str, agent_id: str, call_hash: str) -> bool:
+        self.events.append("approval:consume")
+        assert approval_id == "approval-1"
+        assert agent_id == "agent-1"
+        assert len(call_hash) == 64
+        return self.consume_result
+
+
 def make_pipeline(
     effect: str = "allow",
     *,
     fail_intent: bool = False,
     fail_success_outcome: bool = False,
     execution_error: Exception | None = None,
+    consume_result: bool = True,
 ) -> tuple[Pipeline, list[str], FakeAdapter, FakeAuditSink]:
     events: list[str] = []
     adapter = FakeAdapter(events, execution_error=execution_error)
@@ -187,17 +224,22 @@ def make_pipeline(
         credential_broker=cast(CredentialBroker, FakeCredentialBroker(events)),
         normalizer=RequestNormalizer(),
         taint_tracker=cast(TaintTracker, FakeTaintTracker(events)),
+        approval_manager=cast(
+            ApprovalManager,
+            FakeApprovalManager(events, consume_result=consume_result),
+        ),
         audit_writer_factory=lambda _agent_id: audit,
     )
     return pipeline, events, adapter, audit
 
 
-def make_call() -> ToolCall:
+def make_call(*, approval_id: str | None = None) -> ToolCall:
     return ToolCall(
         agent_id="agent-1",
         task_id="task-1",
         tool="echo",
         arguments={},
+        approval_id=approval_id,
     )
 
 
@@ -243,19 +285,64 @@ def test_block_writes_intent_and_outcome_without_execution() -> None:
     assert audit.entries[-1]["reason"] == "blocked_by_policy"
 
 
-def test_ask_records_outcome_and_never_executes() -> None:
+def test_ask_creates_pending_approval_without_execution() -> None:
     pipeline, events, adapter, audit = make_pipeline(effect="ask")
 
-    with pytest.raises(PipelineApprovalRequired):
-        pipeline.execute(make_call(), role="analyst")
+    result = pipeline.execute(make_call(), role="analyst")
 
     assert events == [
         "audit:INTENT",
-        "audit:OUTCOME:not_executed",
+        "approval:create",
+        "audit:APPROVAL_PENDING:",
     ]
     assert "execute" not in adapter.events
-    assert [entry["kind"] for entry in audit.entries] == ["INTENT", "OUTCOME"]
-    assert audit.entries[-1]["reason"] == "approval_required"
+    assert [entry["kind"] for entry in audit.entries] == [
+        "INTENT",
+        "APPROVAL_PENDING",
+    ]
+    assert isinstance(result, PendingApproval)
+    assert result.approval_id == "approval-1"
+
+
+def test_approved_retry_consumes_approval_before_execution() -> None:
+    pipeline, events, _adapter, audit = make_pipeline(effect="ask")
+
+    result = pipeline.execute(make_call(approval_id="approval-1"), role="analyst")
+
+    assert events == [
+        "audit:INTENT",
+        "approval:consume",
+        "audit:APPROVAL_CONSUMED:",
+        "credential",
+        "execute",
+        "classify",
+        "taint",
+        "audit:OUTCOME:success",
+    ]
+    assert result.data == {"message": "ok", "password": "[REDACTED]"}
+    assert [entry["kind"] for entry in audit.entries] == [
+        "INTENT",
+        "APPROVAL_CONSUMED",
+        "OUTCOME",
+    ]
+
+
+def test_invalid_approval_retry_is_denied_without_execution() -> None:
+    pipeline, events, adapter, audit = make_pipeline(
+        effect="ask",
+        consume_result=False,
+    )
+
+    with pytest.raises(ToolExecutionDenied, match="approval is not valid"):
+        pipeline.execute(make_call(approval_id="approval-1"), role="analyst")
+
+    assert events == [
+        "audit:INTENT",
+        "approval:consume",
+        "audit:APPROVAL_DENIED:",
+    ]
+    assert "execute" not in adapter.events
+    assert audit.entries[-1]["reason"] == "not_approved_expired_used_or_mismatched"
 
 
 def test_adapter_failure_writes_error_outcome_and_propagates() -> None:

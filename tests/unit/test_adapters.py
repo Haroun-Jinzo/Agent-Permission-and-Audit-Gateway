@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from gateway.decision.models import (
@@ -65,6 +67,14 @@ class DummyAdapter(ToolAdapter):
         return {DataLabel.PUBLIC}
 
 
+class NamedDummyAdapter(DummyAdapter):
+    def __init__(self, tool_name: str) -> None:
+        self._tool_name = tool_name
+
+    def manifest(self) -> ToolManifest:
+        return replace(super().manifest(), tool=self._tool_name)
+
+
 def test_dummy_adapter_registers_and_runs() -> None:
     registry = AdapterRegistry()
     adapter = DummyAdapter()
@@ -102,20 +112,24 @@ def test_unknown_argument_is_rejected() -> None:
     adapter = DummyAdapter()
 
     with pytest.raises(ArgumentValidationError, match="unknown arguments"):
-        adapter.validate({
-            "message": "hello",
-            "unexpected": True,
-        })
+        adapter.validate(
+            {
+                "message": "hello",
+                "unexpected": True,
+            }
+        )
 
 
 def test_wrong_integer_type_is_rejected() -> None:
     adapter = DummyAdapter()
 
     with pytest.raises(ArgumentValidationError, match="must be an integer"):
-        adapter.validate({
-            "message": "hello",
-            "count": True,
-        })
+        adapter.validate(
+            {
+                "message": "hello",
+                "count": True,
+            }
+        )
 
 
 def test_unknown_tool_fails_closed() -> None:
@@ -123,3 +137,13 @@ def test_unknown_tool_fails_closed() -> None:
 
     with pytest.raises(UnknownToolError):
         registry.get("missing-tool")
+
+
+def test_list_adapters_returns_registered_adapters_in_tool_order() -> None:
+    registry = AdapterRegistry()
+    alpha = NamedDummyAdapter("alpha")
+    zulu = NamedDummyAdapter("zulu")
+    registry.register(zulu)
+    registry.register(alpha)
+
+    assert registry.list_adapters() == (alpha, zulu)

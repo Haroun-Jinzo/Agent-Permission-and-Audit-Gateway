@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from gateway.core.pipeline import PipelineResult
 from gateway.decision.models import ToolCall
-from gateway.execution.response_filter import FilteredResponse
 from gateway.ingress.authenticator import (
     AuthenticatedAgent,
     AuthenticationError,
@@ -21,7 +21,7 @@ class TokenAuthenticator(Protocol):
 
 
 class ToolExecutor(Protocol):
-    def execute(self, call: ToolCall, *, role: str) -> FilteredResponse: ...
+    def execute(self, call: ToolCall, *, role: str) -> PipelineResult: ...
 
 
 class IngressService:
@@ -36,7 +36,7 @@ class IngressService:
         self._rate_limiter = rate_limiter
         self._execution_service = execution_service
 
-    def execute(self, call: ToolCall, *, token: str) -> FilteredResponse:
+    def execute(self, call: ToolCall, *, token: str) -> PipelineResult:
         authenticated = self._authenticator.authenticate(
             token=token,
             task_id=call.task_id,
