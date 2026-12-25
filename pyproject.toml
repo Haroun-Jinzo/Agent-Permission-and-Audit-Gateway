@@ -12,8 +12,11 @@ requires-python = ">=3.12"
 dependencies = [
     "canonicaljson>=2.0.0",
     "cryptography>=42.0.0",
+    "mcp>=2.4,<3",
     "pyyaml>=6.0",
     "sqlglot>=30.35.0",
+    "starlette>=0.40",
+    "uvicorn>=0.30",
 ]
 
 [dependency-groups]
@@ -85,3 +88,4 @@ branch = true
 [project.scripts]
 gatewayctl = "gatewayclt.main:main"
 gateway-approval-api = "gateway.approval_api:main"
+gateway-mcp = "gateway.main:main"

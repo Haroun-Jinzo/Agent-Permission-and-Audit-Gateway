@@ -8,6 +8,7 @@ import sqlite3
 import sys
 from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -209,8 +210,17 @@ def serve_approvals(
     port: int = 8080,
 ) -> None:
     raw_api_tokens = os.environ.get("GATEWAY_APPROVER_API_TOKENS")
+    token_file = os.environ.get("GATEWAY_APPROVER_API_TOKENS_FILE")
+    if raw_api_tokens and token_file:
+        raise ValueError(
+            "configure only one of GATEWAY_APPROVER_API_TOKENS and GATEWAY_APPROVER_API_TOKENS_FILE"
+        )
+    if token_file:
+        raw_api_tokens = Path(token_file).read_text(encoding="utf-8")
     if not raw_api_tokens:
-        raise ValueError("GATEWAY_APPROVER_API_TOKENS must be configured")
+        raise ValueError(
+            "GATEWAY_APPROVER_API_TOKENS or GATEWAY_APPROVER_API_TOKENS_FILE must be configured"
+        )
     try:
         api_tokens = json.loads(raw_api_tokens)
     except json.JSONDecodeError as exc:

@@ -1,0 +1,174 @@
+services:
+  db-init:
+    image: agent-gateway-demo:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "demo.bootstrap"]
+    environment:
+      GATEWAY_DB_PATH: /var/lib/gateway/gateway.sqlite3
+      GATEWAY_TEST_DB_PATH: /var/lib/demo-test/demo.sqlite3
+      DEMO_AGENT_TOKEN_PATH: /run/agent-secrets/agent-token
+      DEMO_FAKE_MAIL_TOKEN_PATH: /run/tool-secrets/fake-mail-token
+      DEMO_APPROVER_TOKENS_PATH: /run/approver-secrets/approver-tokens.json
+      DEMO_RUNTIME_UID: "10001"
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - gateway-state:/var/lib/gateway
+      - demo-test-db:/var/lib/demo-test
+      - agent-secrets:/run/agent-secrets
+      - tool-secrets:/run/tool-secrets
+      - approver-secrets:/run/approver-secrets
+    restart: "no"
+
+  fake-mail:
+    build:
+      context: .
+      dockerfile: demo/fake_mail/Dockerfile
+    environment:
+      FAKE_MAIL_TOKEN_FILE: /run/tool-secrets/fake-mail-token
+      FAKE_MAIL_HOST: 0.0.0.0
+      FAKE_MAIL_PORT: "8081"
+    volumes:
+      - tool-secrets:/run/tool-secrets:ro
+    networks:
+      - tool-net
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-gateway-demo:local
+    command: ["python", "-m", "gateway.main"]
+    environment:
+      GATEWAY_DB_PATH: /var/lib/gateway/gateway.sqlite3
+      GATEWAY_TOKEN_FILE: /run/agent-secrets/agent-token
+      GATEWAY_FAKE_EMAIL_TOKEN_FILE: /run/tool-secrets/fake-mail-token
+      GATEWAY_POLICY_PATH: /app/demo/policy.yaml
+      GATEWAY_MANIFESTS_PATH: /app/demo/manifests.yaml
+      GATEWAY_FILES_ROOT: /data/shared
+      GATEWAY_TEST_DB_PATH: /var/lib/demo-test/demo.sqlite3
+      GATEWAY_EMAIL_ENDPOINT: http://fake-mail:8081/send
+      GATEWAY_AGENT_ID: demo-agent
+      GATEWAY_TASK_ID: demo-task
+      GATEWAY_MCP_HOST: 0.0.0.0
+      GATEWAY_MCP_PORT: "8000"
+    volumes:
+      - gateway-state:/var/lib/gateway
+      - demo-test-db:/var/lib/demo-test:ro
+      - ./demo/seed_files:/data/shared:ro
+      - agent-secrets:/run/agent-secrets:ro
+      - tool-secrets:/run/tool-secrets:ro
+    networks:
+      - agent-net
+      - tool-net
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      fake-mail:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  admin-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-gateway-demo:local
+    command:
+      - gateway-approval-api
+      - --database
+      - /var/lib/gateway/gateway.sqlite3
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+    environment:
+      GATEWAY_APPROVER_API_TOKENS_FILE: /run/approver-secrets/approver-tokens.json
+    volumes:
+      - gateway-state:/var/lib/gateway
+      - approver-secrets:/run/approver-secrets:ro
+    networks:
+      - admin-net
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-gateway-demo:local
+    command: ["python", "-m", "demo.agent"]
+    environment:
+      GATEWAY_MCP_URL: http://gateway:8000/mcp
+    networks:
+      - agent-net
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: "no"
+  
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-gateway-demo:local
+    command: ["python", "-m", "demo.dashboard.app"]
+    environment:
+      GATEWAY_MCP_URL: http://gateway:8000/mcp
+      GATEWAY_DASHBOARD_SNAPSHOT_URL: http://gateway:8000/demo/dashboard/snapshot
+      DASHBOARD_HOST: 0.0.0.0
+      DASHBOARD_PORT: "3000"
+    networks:
+      - dashboard-net
+      - agent-net
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  agent-net:
+    internal: true
+  tool-net:
+    internal: true
+  admin-net:
+    internal: true
+  dashboard-net: {}
+
+volumes:
+  gateway-state:
+  demo-test-db:
+  agent-secrets:
+  tool-secrets:
+  approver-secrets:

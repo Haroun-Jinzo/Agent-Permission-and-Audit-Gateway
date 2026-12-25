@@ -1,0 +1,50 @@
+schema_version: 1
+name: local-demo
+
+lists:
+  allowed_folders: [/data/shared]
+  analyst_tables: [sales_summary, product_catalog]
+  internal_domains: [example.test]
+
+rules:
+  - rule_id: DEMO-FILE-READ
+    effect: allow
+    description: Allow the demo support agent to read seeded files.
+    applies_to: {roles: [support], tools: [read_file]}
+    when:
+      all:
+        - {arg: path, op: path_within, list: allowed_folders}
+
+  - rule_id: DEMO-DB-READ
+    effect: allow
+    description: Allow read-only queries over the seeded demo tables.
+    applies_to: {roles: [support], tools: [db_query]}
+    when:
+      all:
+        - {derived: statement_type, op: equals, value: SELECT}
+        - {derived: tables, op: in, list: analyst_tables, quantifier: all}
+
+  - rule_id: DEMO-EMAIL-INTERNAL
+    effect: allow
+    description: Allow email to the demo's internal domain.
+    applies_to: {roles: [support], tools: [send_email]}
+    when:
+      all:
+        - {arg: to, op: domain_in, list: internal_domains, quantifier: all}
+
+  - rule_id: DEMO-EMAIL-EXTERNAL-ASK
+    effect: ask
+    description: Require approval before sending to an external recipient.
+    applies_to: {roles: [support], tools: [send_email]}
+    when:
+      all:
+        - {arg: to, op: domain_not_in, list: internal_domains, quantifier: any}
+
+  - rule_id: DEMO-EMAIL-SECRET-BLOCK
+    effect: block
+    description: Block external email after the task has touched confidential data.
+    applies_to: {roles: ["*"], tools: [send_email]}
+    when:
+      all:
+        - {arg: to, op: domain_not_in, list: internal_domains, quantifier: any}
+        - {task_labels: {any_of: [CONFIDENTIAL, SECRET]}}

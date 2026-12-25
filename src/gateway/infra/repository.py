@@ -29,15 +29,81 @@ class Repository:
         self.run_migrations()
 
     def run_migrations(self) -> None:
-        """Run database migrations to ensure the schema is up to date."""
-        # Load and execute migrations/001_initial.sql here.
-        migration_path = Path(__file__).resolve().parent / "db" / "migrations" / "001_initial.sql"
+        """Apply each unapplied migration in order, including legacy databases."""
+        migrations_dir = Path(__file__).resolve().parent / "db" / "migrations"
+        migration_paths = sorted(migrations_dir.glob("[0-9][0-9][0-9]_*.sql"))
+        if not migration_paths:
+            raise RuntimeError(f"No database migrations found in {migrations_dir}")
 
-        if not migration_path.is_file():
-            raise RuntimeError(f"Migration file not found: {migration_path}")
+        connection = connect_database(self._db_path)
+        try:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY,
+                    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            connection.commit()
 
-        with connect_database(self._db_path) as connection:
-            connection.executescript(migration_path.read_text(encoding="utf-8"))
+            for migration_path in migration_paths:
+                version = migration_path.stem
+                if connection.execute(
+                    "SELECT 1 FROM schema_migrations WHERE version = ?",
+                    (version,),
+                ).fetchone():
+                    continue
+
+                if self._legacy_migration_is_applied(connection, version):
+                    connection.execute(
+                        "INSERT INTO schema_migrations (version) VALUES (?)",
+                        (version,),
+                    )
+                    connection.commit()
+                    continue
+
+                if not version.replace("_", "").isalnum():
+                    raise RuntimeError(f"Invalid migration filename: {migration_path.name}")
+
+                script = migration_path.read_text(encoding="utf-8")
+                connection.executescript(
+                    "BEGIN IMMEDIATE;\n"
+                    f"{script}\n"
+                    "INSERT INTO schema_migrations (version) "
+                    f"VALUES ('{version}');\n"
+                    "COMMIT;"
+                )
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _legacy_migration_is_applied(
+        connection: sqlite3.Connection,
+        version: str,
+    ) -> bool:
+        if version == "001_initial":
+            return (
+                connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'principals'"
+                ).fetchone()
+                is not None
+            )
+
+        if version == "002_identiy_tokens":
+            tables = {
+                str(row["name"])
+                for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            return {"agent_tokens", "operator_nonces"} <= tables
+
+        if version == "003_approval_cancellation":
+            columns = {
+                str(row["name"]) for row in connection.execute("PRAGMA table_info(approvals)")
+            }
+            return "cancelled_by" in columns
+
+        return False
 
     def for_agent(self, agent_id: str) -> ScopedRepository:
         if not agent_id:
@@ -61,7 +127,8 @@ class ScopedRepository:
 
     def get_approval(self, approval_id: str) -> sqlite3.Row | None:
         with connect_database(self._db_path) as connection:
-            return connection.execute(
+            row: sqlite3.Row | None = connection.execute(
                 "SELECT * FROM approvals WHERE approval_id = ? AND agent_id = ?",
                 (approval_id, self._agent_id),
             ).fetchone()
+            return row

@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Agent Gateway | Live Demo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+      background: #0b1120;
+      color: #e5edf9;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --surface: #121c2e;
+      --surface-raised: #17243a;
+      --surface-hover: #1d2d46;
+      --border: #293a55;
+      --muted: #91a3bd;
+      --blue: #67b7ff;
+      --green: #42d392;
+      --amber: #ffc857;
+      --red: #ff737a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 10% 0%, #142b49 0, transparent 38rem),
+        #0b1120;
+    }
+
+    button { font: inherit; }
+
+    .shell {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 28px clamp(16px, 3vw, 40px) 48px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 44px;
+      height: 44px;
+      place-items: center;
+      border: 1px solid #34608d;
+      border-radius: 14px;
+      background: #173457;
+      color: #9bd2ff;
+      font-size: 21px;
+      font-weight: 800;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+
+    h1 {
+      margin-bottom: 3px;
+      font-size: clamp(21px, 3vw, 29px);
+      letter-spacing: -.035em;
+    }
+
+    h2 {
+      margin-bottom: 14px;
+      font-size: 17px;
+      letter-spacing: -.015em;
+    }
+
+    h3 {
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+
+    .subtitle, .muted, .hint {
+      color: var(--muted);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .live-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #111b2c;
+      color: #c7d5e8;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 12px #42d39288;
+    }
+
+    .live-indicator.offline .live-dot {
+      background: var(--red);
+      box-shadow: 0 0 12px #ff737a88;
+    }
+
+    .live-indicator.paused .live-dot {
+      background: var(--amber);
+      box-shadow: 0 0 12px #ffc85788;
+    }
+
+    .live-toggle {
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #1a2a42;
+      color: #d8e5f5;
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    .label-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px;
+      margin-bottom: 18px;
+      border: 1px solid #28664f;
+      border-radius: 13px;
+      background: linear-gradient(100deg, #123326, #12271f);
+      color: #a7f2cb;
+    }
+
+    .label-banner.tainted {
+      border-color: #765d2a;
+      background: linear-gradient(100deg, #382b15, #2a2115);
+      color: #ffdc8a;
+    }
+
+    .label-banner strong { font-size: 12px; }
+    .label-banner span { color: #d0deeb; font-size: 11px; }
+
+    .toast {
+      position: fixed;
+      z-index: 10;
+      right: 20px;
+      bottom: 20px;
+      max-width: min(420px, calc(100vw - 40px));
+      padding: 13px 16px;
+      border: 1px solid #8b6b2d;
+      border-radius: 11px;
+      background: #302819;
+      color: #ffdc8a;
+      box-shadow: 0 12px 35px #0008;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity .2s, transform .2s;
+      font-size: 12px;
+    }
+
+    .toast.visible { opacity: 1; transform: translateY(0); }
+
+    .scenario {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .scenario-step {
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #101a2a;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.4;
+    }
+
+    .scenario-step.active {
+      border-color: var(--blue);
+      color: #d9efff;
+      box-shadow: 0 0 0 2px #67b7ff1c;
+    }
+
+    .scenario-step.done {
+      border-color: #28664f;
+      color: #83e8b9;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: linear-gradient(145deg, #152136, #111a2a);
+      box-shadow: 0 14px 34px #03071233;
+    }
+
+    .topology-panel {
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-heading h2 { margin: 0; }
+
+    .topology {
+      display: grid;
+      grid-template-columns: minmax(110px, 1fr) 28px minmax(140px, 1.2fr)
+        28px minmax(130px, 1fr) 28px minmax(110px, 1fr);
+      align-items: center;
+      gap: 10px;
+    }
+
+    .node {
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 7px;
+      padding: 14px 16px;
+      border: 1px solid #334b6b;
+      border-radius: 13px;
+      background: #1a2a42;
+      transition: border-color .2s, box-shadow .2s, transform .2s;
+    }
+
+    .node.active {
+      transform: translateY(-2px);
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px #67b7ff22, 0 0 25px #67b7ff22;
+    }
+
+    .node.route-allow { border-color: var(--green); box-shadow: 0 0 18px #42d39233; }
+    .node.route-ask { border-color: var(--amber); box-shadow: 0 0 18px #ffc85733; }
+    .node.route-block { border-color: var(--red); box-shadow: 0 0 18px #ff737a33; }
+
+    .node-title {
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .node-meta {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .arrow {
+      color: var(--blue);
+      text-align: center;
+      font-size: 23px;
+    }
+
+    .network-notes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 14px;
+    }
+
+    .network-note {
+      padding: 6px 9px;
+      border: 1px solid #53323e;
+      border-radius: 8px;
+      background: #2a1822;
+      color: #ff9da2;
+      font-size: 11px;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, .85fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .left-column, .right-column {
+      display: grid;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .actions-panel, .events-panel, .state-panel {
+      padding: 20px;
+    }
+
+    .hint {
+      margin: -5px 0 15px;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .action-button {
+      min-height: 48px;
+      padding: 11px 13px;
+      border: 1px solid #365980;
+      border-radius: 11px;
+      background: #183657;
+      color: #eaf5ff;
+      text-align: left;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, transform .15s;
+    }
+
+    .action-button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: #69b7fa;
+      background: #20466f;
+    }
+
+    .action-button:focus-visible {
+      outline: 3px solid #67b7ff88;
+      outline-offset: 2px;
+    }
+
+    .action-button:disabled {
+      opacity: .55;
+      cursor: wait;
+    }
+
+    .action-status {
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 14px 0 0;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0e1726;
+      color: #c7d5e8;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .action-status.success { border-color: #28664f; color: #83e8b9; }
+    .action-status.pending { border-color: #745d2b; color: #ffdb83; }
+    .action-status.error { border-color: #743942; color: #ff9ba1; }
+
+    .workflow-note {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: #101a2a;
+    }
+
+    .metric-value {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 21px;
+      font-weight: 750;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .label-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      min-height: 29px;
+      margin-bottom: 20px;
+    }
+
+    .label-chip, .empty-chip {
+      padding: 6px 9px;
+      border: 1px solid #37506d;
+      border-radius: 999px;
+      background: #1a2c43;
+      color: #bcdcff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .035em;
+    }
+
+    .label-chip.confidential, .label-chip.secret {
+      border-color: #765d2a;
+      background: #302819;
+      color: #ffda7b;
+    }
+
+    .label-chip.untrusted {
+      border-color: #46516b;
+      color: #b7c5df;
+    }
+
+    .empty-chip { color: var(--muted); font-weight: 500; }
+
+    .approval-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .approval-card {
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-left: 4px solid #65748b;
+      border-radius: 10px;
+      background: #101a2a;
+      overflow-wrap: anywhere;
+    }
+
+    .approval-card.pending { border-left-color: var(--amber); }
+    .approval-card.approved { border-left-color: var(--green); }
+    .approval-card.rejected, .approval-card.expired,
+    .approval-card.cancelled { border-left-color: var(--red); }
+
+    .approval-title { margin-bottom: 4px; font-size: 12px; font-weight: 700; }
+    .approval-meta { margin: 0; color: var(--muted); font-size: 10px; }
+
+    .event-list {
+      display: grid;
+      gap: 9px;
+      max-height: 520px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .event-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .filter-button {
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #101a2a;
+      color: #bac9dd;
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    .filter-button[aria-pressed="true"] {
+      border-color: #467cae;
+      background: #1b3552;
+      color: #e4f3ff;
+    }
+
+    .event-search {
+      flex: 1 1 145px;
+      min-width: 120px;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0e1726;
+      color: #e5edf9;
+      font: inherit;
+      font-size: 11px;
+    }
+
+    .event-more { margin-top: 9px; color: #c4d2e5; font-size: 10px; }
+    .event-more summary { color: var(--blue); cursor: pointer; }
+    .event-meta { margin: 7px 0 0; line-height: 1.65; overflow-wrap: anywhere; }
+
+    .event-card {
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-left: 4px solid #586a83;
+      border-radius: 11px;
+      background: #101a2a;
+      animation: enter .22s ease-out;
+    }
+
+    .event-card.allow, .event-card.success { border-left-color: var(--green); }
+    .event-card.ask, .event-card.pending { border-left-color: var(--amber); }
+    .event-card.block, .event-card.not-executed,
+    .event-card.error { border-left-color: var(--red); }
+
+    .event-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .event-title { font-size: 12px; font-weight: 750; }
+    .event-time { color: var(--muted); font-size: 10px; white-space: nowrap; }
+    .event-detail { margin: 0; color: #bac9dd; font-size: 11px; }
+    .event-hash { color: var(--muted); font-family: ui-monospace, monospace; }
+
+    .empty-state {
+      padding: 18px 12px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+    }
+
+    .footer {
+      margin-top: 18px;
+      color: #71839e;
+      text-align: center;
+      font-size: 10px;
+    }
+
+    @keyframes enter {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 850px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .right-column { grid-template-columns: 1fr 1fr; }
+      .state-panel { min-width: 0; }
+    }
+
+    @media (max-width: 600px) {
+      .shell { padding: 18px 12px 30px; }
+      .header { align-items: flex-start; }
+      .live-indicator { padding: 7px 9px; font-size: 10px; }
+      .label-banner { align-items: flex-start; flex-direction: column; }
+      .scenario { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topology {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+      .node { min-height: 64px; }
+      .arrow { transform: rotate(90deg); line-height: 20px; }
+      .network-notes { margin-top: 10px; }
+      .actions { grid-template-columns: 1fr; }
+      .right-column { grid-template-columns: 1fr; }
+      .metrics { gap: 6px; }
+      .metric { padding: 9px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="label-toast" class="toast" role="status" aria-live="polite"></div>
+  <main class="shell">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">G</div>
+        <div>
+          <h1>Agent Gateway</h1>
+          <p class="subtitle">Interactive security pipeline demo</p>
+        </div>
+      </div>
+      <div id="live-indicator" class="live-indicator">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span id="connection">Connecting to audit feed…</span>
+        <button id="poll-toggle" class="live-toggle" type="button"
+                aria-pressed="false">Pause</button>
+      </div>
+    </header>
+
+    <section id="label-banner" class="label-banner" aria-live="polite">
+      <strong id="label-summary">No accumulated task labels</strong>
+      <span id="label-explanation">External actions remain subject to gateway policy.</span>
+    </section>
+
+    <section class="panel topology-panel" aria-labelledby="topology-heading">
+      <div class="section-heading">
+        <h2 id="topology-heading">Isolated tool access</h2>
+        <span id="route-summary" class="muted">Waiting for a pipeline call</span>
+      </div>
+      <div class="topology">
+        <div class="node" id="agent-node">
+          <span class="node-title">Agent</span>
+          <span class="node-meta">predefined request</span>
+        </div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="node" id="policy-node">
+          <span class="node-title">Policy engine</span>
+          <span class="node-meta">identity · labels · rules</span>
+        </div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="node" id="approval-node">
+          <span class="node-title">Approval gate</span>
+          <span class="node-meta">human decision when required</span>
+        </div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="node" id="tools-node">
+          <span class="node-title">Tool / fake mail</span>
+          <span class="node-meta">executes only if allowed</span>
+        </div>
+      </div>
+      <div class="network-notes">
+        <span class="network-note">Agent ✕ Fake mail: blocked</span>
+        <span class="network-note">Agent ✕ Admin API: blocked</span>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <div class="left-column">
+        <section class="panel actions-panel" aria-labelledby="actions-heading">
+          <h2 id="actions-heading">Trigger a real pipeline call</h2>
+          <div class="scenario" aria-label="Suggested demo scenario">
+            <div id="step-safe" class="scenario-step active">1 · Safe read<br>Read public data</div>
+            <div id="step-approval" class="scenario-step">2 · Approval<br>Request external email</div>
+            <div id="step-taint" class="scenario-step">3 · Task taint<br>Query confidential data</div>
+            <div id="step-block" class="scenario-step">4 · Policy block<br>Retry external email</div>
+          </div>
+          <p class="hint">
+            Each button sends a predefined MCP tool call through the gateway.
+            The browser cannot submit arbitrary SQL, file paths, or email content.
+          </p>
+
+          <div class="actions">
+            <button class="action-button" type="button"
+                    data-action="read-public-file">
+              Read synthetic public file
+            </button>
+            <button class="action-button" type="button"
+                    data-action="query-sales">
+              Query read-only sales data
+            </button>
+            <button class="action-button" type="button"
+                    data-action="send-internal-email">
+              Send internal fake email
+            </button>
+            <button class="action-button" type="button"
+                    data-action="request-external-email">
+              Request external email
+            </button>
+          </div>
+
+          <p id="action-status" class="action-status" aria-live="polite">
+            Ready. Choose an action to send it through MCP.
+          </p>
+          <p class="workflow-note">
+            For an approval-pending result, request external email before querying
+            sales. The database query adds CONFIDENTIAL to the task; after that,
+            policy blocks external email.
+          </p>
+        </section>
+
+        <section class="panel events-panel" aria-labelledby="events-heading">
+          <div class="section-heading">
+            <h2 id="events-heading">Persisted pipeline events</h2>
+            <span id="event-count" class="muted">0 events</span>
+          </div>
+          <div class="event-controls" aria-label="Filter audit events">
+            <button class="filter-button" type="button" data-filter="all"
+                    aria-pressed="true">All</button>
+            <button class="filter-button" type="button" data-filter="allowed"
+                    aria-pressed="false">Allowed</button>
+            <button class="filter-button" type="button" data-filter="blocked"
+                    aria-pressed="false">Blocked</button>
+            <button class="filter-button" type="button" data-filter="approvals"
+                    aria-pressed="false">Approvals</button>
+            <input id="event-search" class="event-search" type="search"
+                   placeholder="Search tool or call hash" aria-label="Search events">
+          </div>
+          <div id="events" class="event-list" aria-live="polite">
+            <div class="empty-state">Waiting for audit events…</div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="right-column">
+        <section class="panel state-panel" aria-labelledby="state-heading">
+          <h2 id="state-heading">Task state</h2>
+          <div class="metrics">
+            <div class="metric">
+              <span id="metric-total" class="metric-value">0</span>
+              <span class="metric-label">TOTAL CALLS</span>
+            </div>
+            <div class="metric">
+              <span id="metric-allowed" class="metric-value">0</span>
+              <span class="metric-label">ALLOWED</span>
+            </div>
+            <div class="metric">
+              <span id="metric-pending" class="metric-value">0</span>
+              <span class="metric-label">PENDING APPROVALS</span>
+            </div>
+            <div class="metric">
+              <span id="metric-blocked" class="metric-value">0</span>
+              <span class="metric-label">BLOCKED</span>
+            </div>
+          </div>
+
+          <h3>Accumulated labels</h3>
+          <div id="labels" class="label-list">
+            <span class="empty-chip">No labels yet</span>
+          </div>
+
+          <h3>Approval records</h3>
+          <div id="approvals" class="approval-list">
+            <p class="muted">No approval records</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      Demo only · synthetic data · the dashboard displays persisted audit data
+      and does not replace the gateway policy boundary.
+    </footer>
+  </main>
+
+  <script>
+    "use strict";
+
+    let after = 0;
+    let refreshing = false;
+    let pollingPaused = false;
+    let labelsInitialized = false;
+    let previousLabels = new Set();
+    let currentFilter = "all";
+    let toastTimer;
+    const knownEvents = new Map();
+
+    const eventsNode = document.querySelector("#events");
+    const labelsNode = document.querySelector("#labels");
+    const approvalsNode = document.querySelector("#approvals");
+    const connectionNode = document.querySelector("#connection");
+    const liveIndicator = document.querySelector("#live-indicator");
+    const eventCountNode = document.querySelector("#event-count");
+    const actionStatus = document.querySelector("#action-status");
+    const actionButtons = [...document.querySelectorAll("button[data-action]")];
+    const filterButtons = [...document.querySelectorAll("button[data-filter]")];
+    const eventSearch = document.querySelector("#event-search");
+    const pollToggle = document.querySelector("#poll-toggle");
+    const labelBanner = document.querySelector("#label-banner");
+    const labelSummary = document.querySelector("#label-summary");
+    const labelExplanation = document.querySelector("#label-explanation");
+    const toastNode = document.querySelector("#label-toast");
+    const routeNodes = [
+      document.querySelector("#agent-node"),
+      document.querySelector("#policy-node"),
+      document.querySelector("#approval-node"),
+      document.querySelector("#tools-node")
+    ];
+    const toolsNode = document.querySelector("#tools-node");
+
+    function eventTone(item) {
+      const decision = String(item.decision || "").toUpperCase();
+      const outcome = String(item.outcome || "").toLowerCase();
+      const kind = String(item.kind || "").toUpperCase();
+
+      if (decision === "BLOCK" || outcome === "not_executed") return "block";
+      if (decision === "ASK" || kind === "APPROVAL_PENDING") return "ask";
+      if (outcome === "success") return "success";
+      if (outcome === "error") return "error";
+      if (decision === "ALLOW") return "allow";
+      return "";
+    }
+
+    function renderEvent(item) {
+      const card = document.createElement("article");
+      card.className = "event-card";
+      const tone = eventTone(item);
+      if (tone) card.classList.add(tone);
+
+      const top = document.createElement("div");
+      top.className = "event-top";
+
+      const title = document.createElement("strong");
+      title.className = "event-title";
+      title.textContent =
+        `#${item.sequence} · ${item.kind} · ` +
+        `${item.decision || item.outcome || item.kind}`;
+
+      const time = document.createElement("time");
+      time.className = "event-time";
+      time.textContent = item.timestamp || "";
+      if (item.timestamp) time.dateTime = item.timestamp;
+
+      const detail = document.createElement("p");
+      detail.className = "event-detail";
+      const tool = typeof item.tool === "string" ? item.tool : "Gateway event";
+      const hash = typeof item.call_hash_prefix === "string"
+        ? item.call_hash_prefix
+        : "—";
+      detail.textContent = `${tool} · call `;
+      const hashNode = document.createElement("span");
+      hashNode.className = "event-hash";
+      hashNode.textContent = hash;
+      detail.append(hashNode);
+
+      const more = document.createElement("details");
+      more.className = "event-more";
+      const summary = document.createElement("summary");
+      summary.textContent = "Policy and call metadata";
+      const metadata = document.createElement("p");
+      metadata.className = "event-meta";
+      const rules = Array.isArray(item.rule_ids) && item.rule_ids.length
+        ? item.rule_ids.join(", ")
+        : "—";
+      metadata.textContent =
+        `Call hash: ${item.call_hash || "—"} · ` +
+        `Policy: ${item.policy_version || "—"} · Rules: ${rules}`;
+      more.append(summary, metadata);
+
+      top.append(title, time);
+      card.append(top, detail, more);
+      return card;
+    }
+
+    function matchesFilter(item, search) {
+      const decision = String(item.decision || "").toUpperCase();
+      const kind = String(item.kind || "").toUpperCase();
+      const matchesKind =
+        currentFilter === "all" ||
+        (currentFilter === "allowed" && decision === "ALLOW") ||
+        (currentFilter === "blocked" && decision === "BLOCK") ||
+        (currentFilter === "approvals" &&
+          (decision === "ASK" || kind.includes("APPROVAL")));
+      if (!matchesKind) return false;
+
+      const searchable = [
+        item.tool,
+        item.call_hash,
+        item.call_hash_prefix,
+        ...(Array.isArray(item.rule_ids) ? item.rule_ids : [])
+      ].join(" ").toLowerCase();
+      return searchable.includes(search);
+    }
+
+    function renderEvents() {
+      const ordered = [...knownEvents.values()]
+        .sort((a, b) => b.sequence - a.sequence);
+      const search = eventSearch.value.trim().toLowerCase();
+      const visible = ordered.filter(item => matchesFilter(item, search));
+
+      eventsNode.replaceChildren();
+      if (visible.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = ordered.length
+          ? "No events match these filters."
+          : "No audit events have been recorded yet.";
+        eventsNode.append(empty);
+      } else {
+        for (const item of visible) {
+          eventsNode.append(renderEvent(item));
+        }
+      }
+
+      eventCountNode.textContent =
+        `${visible.length} shown · ${ordered.length} loaded`;
+    }
+
+    function renderLabels(labels) {
+      labelsNode.replaceChildren();
+      const normalizedLabels = Array.isArray(labels)
+        ? labels.map(label => String(label))
+        : [];
+      const activeLabels = new Set(normalizedLabels.map(label => label.toLowerCase()));
+      const tainted = activeLabels.has("confidential") || activeLabels.has("secret");
+
+      labelBanner.classList.toggle("tainted", tainted);
+      labelSummary.textContent = normalizedLabels.length
+        ? `Active task labels: ${normalizedLabels.join(" · ")}`
+        : "No accumulated task labels";
+      labelExplanation.textContent = tainted
+        ? "This demo task is tainted; external email is blocked by policy."
+        : "External actions remain subject to gateway policy.";
+
+      const wasTainted =
+        previousLabels.has("confidential") || previousLabels.has("secret");
+      if (labelsInitialized && !wasTainted && tainted) {
+        toastNode.textContent =
+          "Task tainted: external email is now blocked by policy.";
+        toastNode.classList.add("visible");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(
+          () => toastNode.classList.remove("visible"),
+          3500
+        );
+      }
+      previousLabels = activeLabels;
+      labelsInitialized = true;
+      updateScenario(normalizedLabels);
+
+      if (normalizedLabels.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "empty-chip";
+        empty.textContent = "No labels yet";
+        labelsNode.append(empty);
+        return;
+      }
+
+      for (const label of normalizedLabels) {
+        const chip = document.createElement("span");
+        chip.className = "label-chip";
+        const normalized = String(label).toLowerCase();
+        if (normalized === "confidential" || normalized === "secret") {
+          chip.classList.add(normalized);
+        } else if (normalized === "untrusted") {
+          chip.classList.add("untrusted");
+        }
+        chip.textContent = String(label);
+        labelsNode.append(chip);
+      }
+    }
+
+    function renderMetrics(metrics) {
+      const values = metrics || {};
+      document.querySelector("#metric-total").textContent = values.total ?? 0;
+      document.querySelector("#metric-allowed").textContent = values.allowed ?? 0;
+      document.querySelector("#metric-pending").textContent = values.pending ?? 0;
+      document.querySelector("#metric-blocked").textContent = values.blocked ?? 0;
+    }
+
+    function updateScenario(labels) {
+      const events = [...knownEvents.values()];
+      const steps = [
+        events.some(item => item.tool === "read_file" && item.outcome === "success"),
+        events.some(item => item.kind === "APPROVAL_PENDING"),
+        labels.some(label => label.toLowerCase() === "confidential"),
+        events.some(item =>
+          item.kind === "INTENT" && item.tool === "send_email" && item.decision === "BLOCK"
+        )
+      ];
+      const nextStep = steps.indexOf(false);
+      ["step-safe", "step-approval", "step-taint", "step-block"].forEach((id, index) => {
+        const node = document.querySelector(`#${id}`);
+        node.classList.toggle("done", steps[index]);
+        node.classList.toggle("active", !steps[index] && index === nextStep);
+      });
+    }
+
+    function renderApprovals(items) {
+      approvalsNode.replaceChildren();
+
+      if (!Array.isArray(items) || items.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No approval records";
+        approvalsNode.append(empty);
+        return;
+      }
+
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "approval-card";
+
+        const status = String(item.status || "unknown").toLowerCase();
+        if (["pending", "approved", "rejected", "expired", "cancelled"].includes(status)) {
+          card.classList.add(status);
+        }
+
+        const title = document.createElement("p");
+        title.className = "approval-title";
+        title.textContent =
+          `${item.status} · ${item.tool} · ${item.risk}`;
+
+        const meta = document.createElement("p");
+        meta.className = "approval-meta";
+        meta.textContent = String(item.approval_id || "");
+
+        card.append(title, meta);
+        approvalsNode.append(card);
+      }
+    }
+
+    async function refresh(force = false) {
+      if (pollingPaused && !force) return;
+      if (refreshing) return;
+      refreshing = true;
+
+      try {
+        const response = await fetch(`/api/snapshot?after=${after}`, {
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const snapshot = await response.json();
+
+        for (const item of snapshot.events || []) {
+          if (Number.isInteger(item.sequence)) {
+            knownEvents.set(item.sequence, item);
+            after = Math.max(after, item.sequence);
+          }
+        }
+
+        renderEvents();
+        renderLabels(snapshot.labels);
+        renderApprovals(snapshot.approvals);
+        renderMetrics(snapshot.metrics);
+
+        connectionNode.textContent = pollingPaused
+          ? "Paused · snapshot synced"
+          : "Live · synced just now";
+        liveIndicator.classList.remove("offline");
+      } catch (error) {
+        connectionNode.textContent = "Audit feed unavailable";
+        liveIndicator.classList.add("offline");
+        console.error("Dashboard refresh failed", error);
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    function highlightRoute(route, message) {
+      routeNodes.forEach(node => {
+        node.classList.remove("active", "route-allow", "route-ask", "route-block");
+      });
+      const classes = {
+        allow: "route-allow",
+        ask: "route-ask",
+        block: "route-block"
+      };
+      const stopAt = route === "allow" ? 4 : route === "ask" ? 3 : 2;
+      routeNodes.slice(0, stopAt).forEach(node => node.classList.add(classes[route]));
+      document.querySelector("#route-summary").textContent = message;
+    }
+
+    async function runAction(button) {
+      const sequenceBeforeAction = after;
+      actionButtons.forEach(item => item.disabled = true);
+      actionStatus.className = "action-status";
+      actionStatus.textContent =
+        `Sending “${button.textContent.trim()}” through the gateway…`;
+      routeNodes[0].classList.add("active");
+
+      try {
+        const response = await fetch(
+          `/api/actions/${encodeURIComponent(button.dataset.action)}`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Accept": "application/json" }
+          }
+        );
+
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || `HTTP ${response.status}`);
+        }
+
+        const labels = Array.isArray(result.labels) && result.labels.length
+          ? ` · labels: ${result.labels.join(", ")}`
+          : "";
+        const approval = result.approval_id
+          ? ` · approval ID: ${result.approval_id}`
+          : "";
+
+        if (result.status === "approval_pending") {
+          actionStatus.classList.add("pending");
+          actionStatus.textContent =
+            `Approval required. No tool side effect occurred${approval}.`;
+        } else if (result.status === "completed") {
+          actionStatus.classList.add("success");
+          actionStatus.textContent =
+            `${result.tool} completed through the gateway${labels}.`;
+        } else {
+          actionStatus.classList.add("error");
+          actionStatus.textContent =
+            `Gateway returned ${result.status}. Check the audit timeline for the policy decision.`;
+        }
+
+        await refresh(true);
+        const latestIntent = [...knownEvents.values()]
+          .filter(item =>
+            item.sequence > sequenceBeforeAction &&
+            item.kind === "INTENT" &&
+            item.tool === result.tool
+          )
+          .sort((a, b) => b.sequence - a.sequence)[0];
+        if (result.status === "approval_pending" || latestIntent?.decision === "ASK") {
+          highlightRoute("ask", "Stopped at approval · no tool execution");
+        } else if (latestIntent?.decision === "BLOCK") {
+          highlightRoute("block", "Blocked by policy · tool not executed");
+        } else if (result.status === "completed") {
+          highlightRoute("allow", "Allowed by policy · tool executed");
+        } else {
+          document.querySelector("#route-summary").textContent =
+            "Call did not complete · inspect the audit event";
+        }
+      } catch (error) {
+        actionStatus.classList.add("error");
+        actionStatus.textContent = `Action failed: ${error}`;
+        console.error("Dashboard action failed", error);
+      } finally {
+        routeNodes.forEach(node => node.classList.remove("active"));
+        actionButtons.forEach(item => item.disabled = false);
+      }
+    }
+
+    filterButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        currentFilter = button.dataset.filter;
+        filterButtons.forEach(item =>
+          item.setAttribute("aria-pressed", String(item === button))
+        );
+        renderEvents();
+      });
+    });
+    eventSearch.addEventListener("input", renderEvents);
+
+    pollToggle.addEventListener("click", () => {
+      pollingPaused = !pollingPaused;
+      pollToggle.textContent = pollingPaused ? "Resume" : "Pause";
+      pollToggle.setAttribute("aria-pressed", String(pollingPaused));
+      liveIndicator.classList.toggle("paused", pollingPaused);
+      connectionNode.textContent = pollingPaused
+        ? "Paused · timeline frozen"
+        : "Live · reconnecting";
+      if (!pollingPaused) refresh(true);
+    });
+
+    actionButtons.forEach(button => {
+      button.addEventListener("click", () => runAction(button));
+    });
+
+    refresh();
+    window.setInterval(refresh, 1000);
+  </script>
+</body>
+</html>
