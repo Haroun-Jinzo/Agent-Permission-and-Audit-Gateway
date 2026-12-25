@@ -19,10 +19,17 @@ class EmailSendResult:
     accepted: bool
     message_id: str | None
 
+
 class EmailAdapter(ToolAdapter):
     """Send email to a preconfigured HTTP service"""
 
-    def __init__(self, endpoint_url: str, *, timeout_seconds: float = 5.0, max_response_bytes: int = 10_000,) -> None:
+    def __init__(
+        self,
+        endpoint_url: str,
+        *,
+        timeout_seconds: float = 5.0,
+        max_response_bytes: int = 10_000,
+    ) -> None:
         parsed = urlsplit(endpoint_url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ValueError("endpoint_url must be a valid HTTP or HTTPS URL")
@@ -81,7 +88,7 @@ class EmailAdapter(ToolAdapter):
             separators=(",", ":"),
         ).encode("utf-8")
 
-        request = Request(
+        request = Request(  # noqa: S310 - endpoint is restricted to HTTP(S) in __init__
             self._endpoint_url,
             data=payload,
             method="POST",
@@ -92,17 +99,13 @@ class EmailAdapter(ToolAdapter):
         )
 
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with urlopen(request, timeout=self._timeout_seconds) as response:  # noqa: S310
                 response_body = response.read(self._max_response_bytes + 1)
                 status = response.status
         except HTTPError as exc:
-            raise AdapterExecutionError(
-                f"emailAdapter service returned HTTP {exc.code}"
-            ) from exc
+            raise AdapterExecutionError(f"emailAdapter service returned HTTP {exc.code}") from exc
         except (URLError, TimeoutError, OSError) as exc:
-            raise AdapterExecutionError(
-                "could not reach the email service"
-            ) from exc
+            raise AdapterExecutionError("could not reach the email service") from exc
 
         if len(response_body) > self._max_response_bytes:
             raise AdapterExecutionError("email service response exceeds the size limit")
@@ -112,18 +115,14 @@ class EmailAdapter(ToolAdapter):
         try:
             result = json.loads(response_body)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise AdapterExecutionError(
-                "email service returned an invalid response"
-            ) from exc
+            raise AdapterExecutionError("email service returned an invalid response") from exc
 
         if not isinstance(result, dict) or result.get("accepted") is not True:
             raise AdapterExecutionError("email service did not accept the message")
 
         message_id = result.get("message_id")
         if message_id is not None and not isinstance(message_id, str):
-            raise AdapterExecutionError(
-                "email service returned an invalid message_id"
-            )
+            raise AdapterExecutionError("email service returned an invalid message_id")
 
         return EmailSendResult(accepted=True, message_id=message_id)
 
@@ -131,4 +130,3 @@ class EmailAdapter(ToolAdapter):
         if not isinstance(result, EmailSendResult):
             raise TypeError("result must be an EmailSendResult")
         return set(self.manifest().default_output_labels)
-

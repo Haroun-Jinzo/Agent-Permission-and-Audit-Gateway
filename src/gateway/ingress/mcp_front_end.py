@@ -103,8 +103,12 @@ class GatewayMcpFrontEnd:
         return self._server.streamable_http_app(
             custom_starlette_routes=routes,
             transport_security=TransportSecuritySettings(
-                allowed_hosts=["gateway:8000"],
-                allowed_origins=["http://gateway:8000"],
+                allowed_hosts=["gateway:*", "127.0.0.1:*", "localhost:*"],
+                allowed_origins=[
+                    "http://gateway:*",
+                    "http://127.0.0.1:*",
+                    "http://localhost:*",
+                ],
             ),
         )
 

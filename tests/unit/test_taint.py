@@ -14,19 +14,14 @@ from gateway.infra.repository import connect_database
 def task_database(tmp_path: Path) -> Path:
     db_path = tmp_path / "taint.sqlite"
     migrations_dir = (
-        Path(__file__).resolve().parents[2]
-        / "src"
-        / "gateway"
-        / "infra"
-        / "db"
-        / "migrations"
+        Path(__file__).resolve().parents[2] / "src" / "gateway" / "infra" / "db" / "migrations"
     )
     migration = migrations_dir / "001_initial.sql"
     now = datetime.now(UTC)
     now_text = now.isoformat(timespec="microseconds").replace("+00:00", "Z")
-    expires_text = (now + timedelta(hours=1)).isoformat(
-        timespec="microseconds"
-    ).replace("+00:00", "Z")
+    expires_text = (
+        (now + timedelta(hours=1)).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    )
 
     with connect_database(db_path) as connection:
         connection.executescript(migration.read_text(encoding="utf-8"))

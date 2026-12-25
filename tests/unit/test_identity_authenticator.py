@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -27,18 +27,13 @@ from gateway.ingress.rate_limiter import AgentLimits
 def identity_db(tmp_path: Path) -> tuple[Path, Ed25519PrivateKey, str]:
     db_path = tmp_path / "identity.sqlite"
     migrations_dir = (
-        Path(__file__).resolve().parents[2]
-        / "src"
-        / "gateway"
-        / "infra"
-        / "db"
-        / "migrations"
+        Path(__file__).resolve().parents[2] / "src" / "gateway" / "infra" / "db" / "migrations"
     )
 
     initial_migration = migrations_dir / "001_initial.sql"
     token_migration = next(migrations_dir.glob("002_*.sql"))
     private_key = Ed25519PrivateKey.generate()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     now_text = format_timestamp(now)
     principal_id = "operator-test"
     key_id = "operator-key-test"
@@ -91,7 +86,7 @@ def make_proof(
     nonce: str | None = None,
     issued_at: datetime | None = None,
 ) -> OperatorProof:
-    timestamp = format_timestamp(issued_at or datetime.now(timezone.utc))
+    timestamp = format_timestamp(issued_at or datetime.now(UTC))
     proof_nonce = nonce or str(uuid.uuid4())
     signature = private_key.sign(
         operator_message(
@@ -141,9 +136,7 @@ def test_registration_returns_secret_but_stores_only_hash(
         ).fetchone()
 
     assert row is not None
-    assert row["secret_hash"] == hashlib.sha256(
-        registered.secret.encode("utf-8")
-    ).hexdigest()
+    assert row["secret_hash"] == hashlib.sha256(registered.secret.encode("utf-8")).hexdigest()
     assert row["secret_hash"] != registered.secret
 
 
@@ -197,7 +190,7 @@ def test_operator_starts_task_and_token_is_bound_to_it(
     db_path, private_key, key_id = identity_db
     registered = register_test_agent(db_path, private_key, key_id)
     task_id = str(uuid.uuid4())
-    expiry = datetime.now(timezone.utc) + timedelta(hours=2)
+    expiry = datetime.now(UTC) + timedelta(hours=2)
     parameters = {
         "agent_id": registered.agent_id,
         "task_id": task_id,
@@ -247,7 +240,7 @@ def test_authenticated_context_uses_agent_limit_overrides(
     db_path, private_key, key_id = identity_db
     registered = register_test_agent(db_path, private_key, key_id)
     task_id = str(uuid.uuid4())
-    expiry = datetime.now(timezone.utc) + timedelta(hours=2)
+    expiry = datetime.now(UTC) + timedelta(hours=2)
     proof = make_proof(
         private_key,
         key_id,
@@ -293,7 +286,7 @@ def test_expired_token_is_rejected(
     db_path, private_key, key_id = identity_db
     registered = register_test_agent(db_path, private_key, key_id)
     task_id = str(uuid.uuid4())
-    expiry = datetime.now(timezone.utc) + timedelta(hours=2)
+    expiry = datetime.now(UTC) + timedelta(hours=2)
     proof = make_proof(
         private_key,
         key_id,
@@ -312,9 +305,9 @@ def test_expired_token_is_rejected(
         proof=proof,
     )
 
-    expired_time = datetime.fromisoformat(
-        issued.expires_at.replace("Z", "+00:00")
-    ) + timedelta(seconds=1)
+    expired_time = datetime.fromisoformat(issued.expires_at.replace("Z", "+00:00")) + timedelta(
+        seconds=1
+    )
 
     with pytest.raises(AuthenticationError):
         authenticator.authenticate(
@@ -330,7 +323,7 @@ def test_closed_task_rejects_its_token(
     db_path, private_key, key_id = identity_db
     registered = register_test_agent(db_path, private_key, key_id)
     task_id = str(uuid.uuid4())
-    expiry = datetime.now(timezone.utc) + timedelta(hours=2)
+    expiry = datetime.now(UTC) + timedelta(hours=2)
     start_proof = make_proof(
         private_key,
         key_id,

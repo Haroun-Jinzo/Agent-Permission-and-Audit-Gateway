@@ -1,15 +1,11 @@
 from __future__ import annotations
 
 import hashlib
-import secrets
-import sqlite3
-import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 
 from gateway.identity.registry import (
-    IdentityError,
     IssuedToken,
     OperatorProof,
     TokenIssuer,
@@ -28,12 +24,14 @@ class AuthenticationError(PermissionError):
 @dataclass(frozen=True, slots=True)
 class AuthenticatedAgent:
     """Represents an authenticated agent with its associated identity and token information."""
+
     agent_id: str
     role_id: str
     role_name: str
     task_id: str
     expires_at: datetime
     limits: AgentLimits
+
 
 class Authenticator:
     """Handles the authentication of agents using tokens and operator proofs."""
@@ -42,7 +40,9 @@ class Authenticator:
         self.db_path = Path(db_path)
         self._token_issuer = TokenIssuer(lifetime_seconds=token_lifetime_seconds)
 
-    def start_task(self, *, task_id: str, agent_id: str, expires_at: datetime, proof: OperatorProof) -> IssuedToken:
+    def start_task(
+        self, *, task_id: str, agent_id: str, expires_at: datetime, proof: OperatorProof
+    ) -> IssuedToken:
         now = utc_now()
         if expires_at.tzinfo is None or expires_at <= now:
             raise ValueError("expires_at must be a future timezone-aware datetime.")
@@ -90,7 +90,9 @@ class Authenticator:
                 task_id=task_id,
             )
 
-    def authenticate(self, *, token: str, task_id: str, now: datetime | None = None) -> AuthenticatedAgent:
+    def authenticate(
+        self, *, token: str, task_id: str, now: datetime | None = None
+    ) -> AuthenticatedAgent:
         current = now or utc_now()
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -113,15 +115,14 @@ class Authenticator:
                 JOIN tasks AS task ON task.task_id = t.task_id
                 WHERE t.token_hash = ?
                 """,
-                (token_hash,),).fetchone()
+                (token_hash,),
+            ).fetchone()
 
         if row is None:
             raise AuthenticationError("authentication failed.")
 
         token_expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
-        task_expiry = datetime.fromisoformat(
-            row["task_expires_at"].replace("Z", "+00:00")
-        )
+        task_expiry = datetime.fromisoformat(row["task_expires_at"].replace("Z", "+00:00"))
 
         if (
             row["revoked_at"] is not None
@@ -148,7 +149,7 @@ class Authenticator:
 
     def close_task(self, task_id: str, proof: OperatorProof) -> None:
         with connect_database(self.db_path) as connection:
-            operator_id = verify_operator_proof(
+            verify_operator_proof(
                 connection,
                 proof,
                 action="task.close",

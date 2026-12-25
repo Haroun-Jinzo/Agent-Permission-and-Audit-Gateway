@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import Callable
+from typing import Any, cast
 
 from gateway.canonical import canonical_json
 from gateway.decision.models import ToolCall
@@ -34,6 +35,7 @@ class ApprovalDecision(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
 
+
 class ApprovalError(RuntimeError):
     """Base error for approval workflow failures."""
 
@@ -56,6 +58,7 @@ class ApprovalLimitExceeded(ApprovalError):
 
 class ApprovalAuthorizationError(PermissionError):
     """Raised when a caller is not authorized to manage approvals."""
+
 
 @dataclass(frozen=True, slots=True)
 class Approval:
@@ -80,14 +83,14 @@ class Approval:
     cancelled_by: str | None
 
     @classmethod
-    def from_row(cls, row:dict) -> Approval:
+    def from_row(cls, row: sqlite3.Row | dict[str, Any]) -> Approval:
         def parse_time(value: str | None) -> datetime | None:
             if value is None:
                 return None
             return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
         signature_text = row["signature"]
-        signature = (bytes.fromhex(str(signature_text)) if signature_text is not None else None)
+        signature = bytes.fromhex(str(signature_text)) if signature_text is not None else None
 
         return cls(
             approval_id=str(row["approval_id"]),
@@ -98,8 +101,10 @@ class Approval:
             risk=str(row["risk"]),
             summary=str(row["summary"]),
             status=ApprovalStatus(row["status"]),
-            created_at=parse_time(row["created_at"]),
-            decision_deadline=parse_time(str(row["decision_deadline"])),
+            created_at=parse_time(row["created_at"])
+            or datetime.fromisoformat("1970-01-01T00:00:00+00:00"),
+            decision_deadline=parse_time(str(row["decision_deadline"]))
+            or datetime.fromisoformat("1970-01-01T00:00:00+00:00"),
             canonical_call=row["canonical_call"],
             use_deadline=parse_time(row["use_deadline"]),
             decided_at=parse_time(row["decided_at"]),
@@ -111,25 +116,42 @@ class Approval:
             cancelled_by=row["cancelled_by"],
         )
 
-def approval_signature_message(*, approval_id:str, approver_id:str, call_hash:str, decision:ApprovalDecision,) -> bytes:
+
+def approval_signature_message(
+    *,
+    approval_id: str,
+    approver_id: str,
+    call_hash: str,
+    decision: ApprovalDecision,
+) -> bytes:
     """Construct the message that should be signed for an approval decision."""
-    body = {"v": 1,
-            "approval_id": approval_id,
-            "approver_id": approver_id,
-            "call_hash": call_hash,
-            "decision": decision.value,
-            }
+    body = {
+        "v": 1,
+        "approval_id": approval_id,
+        "approver_id": approver_id,
+        "call_hash": call_hash,
+        "decision": decision.value,
+    }
     return b"gwapproval-v1\n" + canonical_json(body)
+
 
 class ApprovalManager:
     """Manages the lifecycle of approval requests."""
-    def __init__(self, db_path: str | Path, *, trust_store: TrustStore | None = None, clock: Callable[[], datetime] = utc_now, decision_window: timedelta = timedelta(minutes=30), use_window: timedelta = timedelta(minutes=10),) -> None:
+
+    def __init__(
+        self,
+        db_path: str | Path,
+        *,
+        trust_store: TrustStore | None = None,
+        clock: Callable[[], datetime] = utc_now,
+        decision_window: timedelta = timedelta(minutes=30),
+        use_window: timedelta = timedelta(minutes=10),
+    ) -> None:
         if decision_window <= timedelta(0):
             raise ValueError("decision_window must be positive")
         if use_window <= timedelta(0):
             raise ValueError("use_window must be positive")
 
-        
         self._db_path = Path(db_path)
         self._trust_store = trust_store or TrustStore()
         self._clock = clock
@@ -140,20 +162,26 @@ class ApprovalManager:
         now = self._clock()
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("clock must return a timezone-aware datetime")
-        return now.astimezone(timezone.utc)
+        return now.astimezone(UTC)
 
     @staticmethod
-    def _get_row(connection: sqlite3.Connection, approval_id: str,) -> sqlite3.Row:
+    def _get_row(
+        connection: sqlite3.Connection,
+        approval_id: str,
+    ) -> sqlite3.Row:
         row = connection.execute(
             "SELECT * FROM approvals WHERE approval_id = ?",
             (approval_id,),
         ).fetchone()
         if row is None:
             raise ApprovalNotFound("approval not found")
-        return row
+        return cast(sqlite3.Row, row)
 
     @staticmethod
-    def _expire_due(connection: sqlite3.Connection, now_text: str,) -> int:
+    def _expire_due(
+        connection: sqlite3.Connection,
+        now_text: str,
+    ) -> int:
         pending = connection.execute(
             """
             UPDATE approvals
@@ -174,7 +202,13 @@ class ApprovalManager:
         )
         return pending.rowcount + approved.rowcount
 
-    def create_pending(self, call: ToolCall, summary: str, *, risk: str = "critical",) -> Approval:
+    def create_pending(
+        self,
+        call: ToolCall,
+        summary: str,
+        *,
+        risk: str = "critical",
+    ) -> Approval:
         if not isinstance(summary, str) or not summary.strip():
             raise ValueError("summary must be non-empty text")
         if risk not in {"low", "medium", "high", "critical"}:
@@ -215,9 +249,7 @@ class ApprovalManager:
                 or task["agent_status"] != "active"
                 or task["expires_at"] <= now_text
             ):
-                raise ApprovalAuthorizationError(
-                    "task is not open for this active agent"
-                )
+                raise ApprovalAuthorizationError("task is not open for this active agent")
 
             open_count = connection.execute(
                 """
@@ -230,9 +262,7 @@ class ApprovalManager:
             ).fetchone()[0]
 
             if open_count >= task["max_pending_approvals"]:
-                raise ApprovalLimitExceeded(
-                    "agent has reached its open-approval limit"
-                )
+                raise ApprovalLimitExceeded("agent has reached its open-approval limit")
 
             try:
                 connection.execute(
@@ -257,9 +287,7 @@ class ApprovalManager:
                     ),
                 )
             except sqlite3.IntegrityError as exc:
-                raise ApprovalConflict(
-                    "duplicate open approval or invalid approval data"
-                ) from exc
+                raise ApprovalConflict("duplicate open approval or invalid approval data") from exc
 
             return Approval.from_row(self._get_row(connection, approval_id))
 
@@ -298,8 +326,14 @@ class ApprovalManager:
 
             return [Approval.from_row(row) for row in rows]
 
-
-    def submit_decision(self, approval_id: str, approver_id: str, key_id: str, decision: ApprovalDecision, signature: bytes,) -> Approval:
+    def submit_decision(
+        self,
+        approval_id: str,
+        approver_id: str,
+        key_id: str,
+        decision: ApprovalDecision,
+        signature: bytes,
+    ) -> Approval:
         decision = ApprovalDecision(decision)
         if not isinstance(signature, bytes):
             raise TypeError("signature must be bytes")
@@ -369,7 +403,12 @@ class ApprovalManager:
 
             return Approval.from_row(self._get_row(connection, approval_id))
 
-    def consume(self, approval_id: str, agent_id: str, call_hash: str,) -> bool:
+    def consume(
+        self,
+        approval_id: str,
+        agent_id: str,
+        call_hash: str,
+    ) -> bool:
         now_text = format_timestamp(self._now())
 
         with connect_database(self._db_path) as connection:
@@ -390,7 +429,6 @@ class ApprovalManager:
             )
             return updated.rowcount == 1
 
-    
     def expire_due(self) -> int:
         now_text = format_timestamp(self._now())
 
@@ -398,7 +436,12 @@ class ApprovalManager:
             connection.execute("BEGIN IMMEDIATE")
             return self._expire_due(connection, now_text)
 
-    def cancel(self, approval_id: str, reason: str, proof: OperatorProof,) -> Approval:
+    def cancel(
+        self,
+        approval_id: str,
+        reason: str,
+        proof: OperatorProof,
+    ) -> Approval:
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError("reason must be non-empty text")
 

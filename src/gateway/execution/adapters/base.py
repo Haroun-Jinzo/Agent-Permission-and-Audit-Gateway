@@ -11,11 +11,14 @@ from gateway.decision.models import (
 
 ToolResult = Any  # Placeholder for the actual ToolResult type
 
+
 class AdapterExecutionError(ValueError):
     """Raised when tool arguments do not match the manifest schema."""
 
+
 class ArgumentValidationError(ValueError):
     """Raised when tool arguments do not match the manifest schema."""
+
 
 class ToolAdapter(ABC):
     """Base class for tool adapters."""
@@ -45,7 +48,9 @@ class ToolAdapter(ABC):
         required = schema.get("required", [])
 
         if not isinstance(properties, dict):
-            raise ArgumentValidationError("manifest argument_schema properties must be a dictionary")
+            raise ArgumentValidationError(
+                "manifest argument_schema properties must be a dictionary"
+            )
 
         missing = [name for name in required if name not in arguments]
         if missing:
@@ -70,7 +75,13 @@ class ToolAdapter(ABC):
 
         return True
 
-    def _validate_value(self, value: Any, schema: dict[str, Any], *, path: str,) -> None:
+    def _validate_value(
+        self,
+        value: Any,
+        schema: dict[str, Any],
+        *,
+        path: str,
+    ) -> None:
         value_type = schema.get("type")
 
         if value_type == "string":
@@ -94,24 +105,22 @@ class ToolAdapter(ABC):
 
         elif value_type == "array":
             if not isinstance(value, list):
-                raise ArgumentValidationError(
-                    f"{path} must be an array"
-                )
+                raise ArgumentValidationError(f"{path} must be an array")
 
             if "minItems" in schema and len(value) < schema["minItems"]:
-                raise ArgumentValidationError(
-                    f"{path} has too few items"
-                )
+                raise ArgumentValidationError(f"{path} has too few items")
 
             if "maxItems" in schema and len(value) > schema["maxItems"]:
-                raise ArgumentValidationError(
-                    f"{path} has too many items"
-                )
+                raise ArgumentValidationError(f"{path} has too many items")
 
             item_schema = schema.get("items")
             if isinstance(item_schema, dict):
                 for index, item in enumerate(value):
-                    self._validate_value(item, item_schema, path=f"{path}[{index}]",)
+                    self._validate_value(
+                        item,
+                        item_schema,
+                        path=f"{path}[{index}]",
+                    )
 
         elif value_type == "object":
             if not isinstance(value, dict):

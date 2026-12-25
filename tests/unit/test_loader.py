@@ -62,12 +62,8 @@ INVALID_POLICY_MUTATIONS = [
     lambda policy: policy["rules"].append(dict(policy["rules"][0])),
     lambda policy: policy["rules"][0]["when"]["all"][0].update(arg="typo"),
     lambda policy: policy["rules"][0]["when"]["all"][0].pop("quantifier"),
-    lambda policy: policy["rules"][0]["when"]["all"][0].update(
-        list="missing-list"
-    ),
-    lambda policy: (
-        policy["rules"][0]["applies_to"].update(tools=["*"]),
-    ),
+    lambda policy: policy["rules"][0]["when"]["all"][0].update(list="missing-list"),
+    lambda policy: (policy["rules"][0]["applies_to"].update(tools=["*"]),),
     lambda policy: policy["rules"][0].update(effect="permit"),
 ]
 
@@ -127,10 +123,10 @@ def test_load_config_loads_example_documents(tmp_path: Path) -> None:
     assert config.policy.name == "test-policy"
     assert set(config.manifests) == {"send_email"}
 
-    validate(config.policy.document, {
-        tool: manifest.document
-        for tool, manifest in config.manifests.items()
-    })
+    validate(
+        config.policy.document,
+        {tool: manifest.document for tool, manifest in config.manifests.items()},
+    )
 
 
 def test_duplicate_yaml_key_is_rejected(tmp_path: Path) -> None:

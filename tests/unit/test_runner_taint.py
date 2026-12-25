@@ -85,6 +85,7 @@ def make_runner(database: Path, policy: RecordingPolicy) -> ToolExecutionService
         taint_tracker=TaintTracker(database),
     )
 
+
 def test_runner_uses_and_persists_task_taint(
     task_database_fixture: Path,  # noqa: F811
 ) -> None:

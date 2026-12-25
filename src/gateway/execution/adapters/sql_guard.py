@@ -6,27 +6,30 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import ParseError
 
-_FORBIDDEN_AST_KEYS = frozenset({
-    "alter",
-    "attach",
-    "command",
-    "copy",
-    "create",
-    "delete",
-    "detach",
-    "drop",
-    "execute",
-    "grant",
-    "insert",
-    "into",
-    "lock",
-    "merge",
-    "pragma",
-    "revoke",
-    "set",
-    "transaction",
-    "update",
-})
+_FORBIDDEN_AST_KEYS = frozenset(
+    {
+        "alter",
+        "attach",
+        "command",
+        "copy",
+        "create",
+        "delete",
+        "detach",
+        "drop",
+        "execute",
+        "grant",
+        "insert",
+        "into",
+        "lock",
+        "merge",
+        "pragma",
+        "revoke",
+        "set",
+        "transaction",
+        "update",
+    }
+)
+
 
 class SqlGuard:
     """Parser-based SQL allowlist guard for read-only SQL queries"""
@@ -38,10 +41,7 @@ class SqlGuard:
 
         if isinstance(allowed_tables, str):
             return False
-        if not all(
-            isinstance(table, str) and table.strip()
-            for table in allowed_tables
-            ):
+        if not all(isinstance(table, str) and table.strip() for table in allowed_tables):
             return False
 
         allowed_tables = {table.lower() for table in allowed_tables}
@@ -51,7 +51,7 @@ class SqlGuard:
         except ParseError:
             return False
 
-        # parse() returns one expression per statement. Reject stacked statements (e.g. "SELECT 1; SELECT 2;")
+        # parse() returns one expression per statement. Reject stacked statements.
         if len(statements) != 1 or statements[0] is None:
             return False
 
@@ -66,9 +66,7 @@ class SqlGuard:
             return False
 
         cte_names = {
-            cte.alias_or_name.casefold()
-            for cte in statement.find_all(exp.CTE)
-            if cte.alias_or_name
+            cte.alias_or_name.casefold() for cte in statement.find_all(exp.CTE) if cte.alias_or_name
         }
 
         for table in statement.find_all(exp.Table):

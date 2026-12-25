@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
 from collections.abc import Iterable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import cast
+
 from gateway.decision.models import DataLabel
 from gateway.infra.repository import connect_database
 
-from enum import Enum
 
 class TaskContext:
     def __init__(self, task_id: str, agent_id: str, labels: Iterable[DataLabel] = ()):
@@ -24,11 +24,11 @@ class TaskContext:
     def labels(self) -> frozenset[DataLabel]:
         return frozenset(self._labels)
 
-    def add(self, labels: Iterable[DataLabel]) -> None:
+    def add(self, labels: object) -> None:
         if labels is None or isinstance(labels, (str, bytes)):
             raise TypeError("labels must be an iterable of DataLabel values")
 
-        new_labels = tuple(labels)
+        new_labels: tuple[DataLabel, ...] = tuple(cast(Iterable[DataLabel], labels))
         if not all(isinstance(label, DataLabel) for label in new_labels):
             raise TypeError("labels must contain only DataLabel values")
 
@@ -38,7 +38,8 @@ class TaskContext:
         if not isinstance(label, DataLabel):
             raise TypeError("label must be a DataLabel")
         return label in self._labels
-    
+
+
 class TaintTracker:
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
@@ -46,7 +47,7 @@ class TaintTracker:
     def get_task_context(self, task_id: str) -> TaskContext:
         if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("task_id must be a non-empty string")
-        
+
         with connect_database(self.db_path) as connection:
             cursor = connection.execute(
                 "SELECT agent_id FROM tasks WHERE task_id = ?",
@@ -64,7 +65,13 @@ class TaintTracker:
         labels = {DataLabel(row["label"]) for row in rows}
         return TaskContext(task_id, str(cursor["agent_id"]), labels)
 
-    def record_result(self, task_id: str, labels: set[DataLabel], *, source_call_hash: str,) -> None:
+    def record_result(
+        self,
+        task_id: str,
+        labels: object,
+        *,
+        source_call_hash: str,
+    ) -> None:
         if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("task_id must be a non-empty string")
         if (
@@ -76,15 +83,11 @@ class TaintTracker:
         if labels is None or isinstance(labels, (str, bytes)):
             raise TypeError("labels must be an iterable of DataLabel values")
 
-        new_labels = tuple(labels)
+        new_labels: tuple[DataLabel, ...] = tuple(cast(Iterable[DataLabel], labels))
         if not all(isinstance(label, DataLabel) for label in new_labels):
             raise TypeError("labels must contain only DataLabel values")
 
-        added_at = (
-            datetime.now(timezone.utc)
-            .isoformat(timespec="microseconds")
-            .replace("+00:00", "Z")
-        )
+        added_at = datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
         with connect_database(self.db_path) as connection:
             task = connection.execute(
@@ -101,8 +104,5 @@ class TaintTracker:
                 ) VALUES (?, ?, ?, ?)
                 ON CONFLICT(task_id, label) DO NOTHING
                 """,
-                [
-                    (task_id, label.value, added_at, source_call_hash)
-                    for label in new_labels
-                ],
+                [(task_id, label.value, added_at, source_call_hash) for label in new_labels],
             )

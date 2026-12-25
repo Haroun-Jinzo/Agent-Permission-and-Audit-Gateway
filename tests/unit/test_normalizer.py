@@ -54,11 +54,13 @@ def test_validates_arguments_and_rejects_unknown_fields() -> None:
 
     with pytest.raises(RequestNormalizationError, match="unknown fields"):
         normalizer.normalize(
-            make_call({
-                "path": "/data/shared/file.txt",
-                "options": {"limit": 2},
-                "extra": True,
-            }),
+            make_call(
+                {
+                    "path": "/data/shared/file.txt",
+                    "options": {"limit": 2},
+                    "extra": True,
+                }
+            ),
             make_manifest(),
         )
 
@@ -67,20 +69,24 @@ def test_path_is_normalized_and_cannot_escape_root() -> None:
     normalizer = RequestNormalizer(path_roots={"read_file.path": "/data/shared"})
 
     result = normalizer.normalize(
-        make_call({
-            "path": "/data/shared/reports/../summary.txt",
-            "options": {"limit": 2},
-        }),
+        make_call(
+            {
+                "path": "/data/shared/reports/../summary.txt",
+                "options": {"limit": 2},
+            }
+        ),
         make_manifest_without_facts(),
     )
     assert result.call.arguments["path"] == "/data/shared/summary.txt"
 
     with pytest.raises(RequestNormalizationError, match="escapes"):
         normalizer.normalize(
-            make_call({
-                "path": "/data/shared/../../etc/passwd",
-                "options": {"limit": 2},
-            }),
+            make_call(
+                {
+                    "path": "/data/shared/../../etc/passwd",
+                    "options": {"limit": 2},
+                }
+            ),
             make_manifest_without_facts(),
         )
 
@@ -90,17 +96,21 @@ def test_canonical_bytes_are_stable_and_call_arguments_are_immutable() -> None:
     manifest = make_manifest_without_facts()
 
     first = normalizer.normalize(
-        make_call({
-            "path": "/data/shared/file.txt",
-            "options": {"limit": 2},
-        }),
+        make_call(
+            {
+                "path": "/data/shared/file.txt",
+                "options": {"limit": 2},
+            }
+        ),
         manifest,
     )
     second = normalizer.normalize(
-        make_call({
-            "options": {"limit": 2},
-            "path": "/data/shared/file.txt",
-        }),
+        make_call(
+            {
+                "options": {"limit": 2},
+                "path": "/data/shared/file.txt",
+            }
+        ),
         manifest,
     )
 
@@ -122,10 +132,12 @@ def test_computes_manifest_declared_derived_facts() -> None:
     )
 
     result = normalizer.normalize(
-        make_call({
-            "path": "/data/shared/file.txt",
-            "options": {"limit": 2},
-        }),
+        make_call(
+            {
+                "path": "/data/shared/file.txt",
+                "options": {"limit": 2},
+            }
+        ),
         make_manifest(),
     )
 

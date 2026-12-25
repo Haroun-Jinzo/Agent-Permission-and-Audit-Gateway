@@ -55,20 +55,22 @@ def test_agent_register_command_prints_secret_once(
 
     monkeypatch.setattr(agents_cli, "AgentRegistry", FakeRegistry)
 
-    result = main([
-        "--database",
-        str(tmp_path / "gateway.sqlite"),
-        "agents",
-        "register",
-        "--name",
-        "example-agent",
-        "--role-id",
-        "analyst-role",
-        "--operator-key",
-        str(key_path),
-        "--key-id",
-        "admin-key",
-    ])
+    result = main(
+        [
+            "--database",
+            str(tmp_path / "gateway.sqlite"),
+            "agents",
+            "register",
+            "--name",
+            "example-agent",
+            "--role-id",
+            "analyst-role",
+            "--operator-key",
+            str(key_path),
+            "--key-id",
+            "admin-key",
+        ]
+    )
 
     output = capsys.readouterr().out
     assert result == 0
@@ -95,14 +97,16 @@ def test_policy_validate_command_uses_project_loader(capsys) -> None:
     policy_path = repo_root / "spec" / "example-policy.yaml"
     manifests_path = repo_root / "spec" / "example-manifests.yaml"
 
-    result = main([
-        "policies",
-        "validate",
-        "--policy",
-        str(policy_path),
-        "--manifests",
-        str(manifests_path),
-    ])
+    result = main(
+        [
+            "policies",
+            "validate",
+            "--policy",
+            str(policy_path),
+            "--manifests",
+            str(manifests_path),
+        ]
+    )
 
     output = capsys.readouterr().out
     assert result == 0

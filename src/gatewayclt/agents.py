@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
-from gateway.infra.repository import connect_database
 from gateway.identity.registry import AgentRegistry, OperatorProof
+from gateway.infra.repository import connect_database
 
 ProofFactory = Callable[[str, str, str], OperatorProof]
+
 
 def add_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     agents = subparsers.add_parser("agents", help="Manage agents")
@@ -28,24 +29,30 @@ def add_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]
     _add_operator_options(revoke)
     revoke.set_defaults(handler=revoke_agent)
 
+
 def _add_operator_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--operator-key", required=True, help="Path to operator Ed25519 PEM key")
     parser.add_argument("--key-id", required=True, help="Registered admin_auth key ID")
+
 
 def register_agents(args: argparse.Namespace) -> int:
     parameters = {"name": args.name, "role_id": args.role_id}
     proof = args.proof_factory("agent.register", parameters)
 
-    registered = AgentRegistry(args.database).register_agent(name=args.name, role_id=args.role_id, proof=proof)
+    registered = AgentRegistry(args.database).register_agent(
+        name=args.name, role_id=args.role_id, proof=proof
+    )
     print(f"Agent ID: {registered.agent_id}")
     print(f"Agent secret (shown once): {registered.secret}")
     return 0
+
 
 def list_agents(args: argparse.Namespace) -> int:
     proof = args.proof_factory("agent.list", {})
     with connect_database(Path(args.database)) as connection:
         # Listing is an authenticated operator action too.
         from gateway.identity.registry import verify_operator_proof
+
         verify_operator_proof(
             connection,
             proof,
@@ -66,6 +73,7 @@ def list_agents(args: argparse.Namespace) -> int:
             f"{row['role_id']}\t{row['status']}\t{row['created_at']}"
         )
     return 0
+
 
 def revoke_agent(args: argparse.Namespace) -> int:
     proof = args.proof_factory("agent.revoke", {"agent_id": args.agent_id})

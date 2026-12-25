@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -15,9 +14,9 @@ from gateway.decision.approvals import (
     ApprovalConflict,
     ApprovalDecision,
     ApprovalLimitExceeded,
+    ApprovalManager,
     ApprovalSignatureError,
     ApprovalStatus,
-    ApprovalManager,
     approval_signature_message,
 )
 from gateway.decision.models import ToolCall
@@ -29,7 +28,6 @@ from gateway.identity.registry import (
 )
 from gateway.identity.trust_store import TrustStore, TrustStoreError
 from gateway.infra.repository import connect_database
-
 
 T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
@@ -55,12 +53,7 @@ def _public_key_hex(key: Ed25519PrivateKey) -> str:
 def approval_env(tmp_path: Path) -> ApprovalEnv:
     db_path = tmp_path / "approvals.sqlite"
     migrations_dir = (
-        Path(__file__).resolve().parents[2]
-        / "src"
-        / "gateway"
-        / "infra"
-        / "db"
-        / "migrations"
+        Path(__file__).resolve().parents[2] / "src" / "gateway" / "infra" / "db" / "migrations"
     )
 
     migration_files = sorted(migrations_dir.glob("*.sql"))
@@ -427,7 +420,7 @@ def test_decision_at_deadline_expires_instead_of_approving(
             ApprovalDecision.APPROVE,
             signature,
         )
-        
+
     assert approval_env.manager.get(created.approval_id).status is ApprovalStatus.EXPIRED
 
 
@@ -571,11 +564,10 @@ def test_cancel_rejects_invalid_admin_proof(
 def test_trust_store_rejects_unknown_signing_key(
     approval_env: ApprovalEnv,
 ) -> None:
-    with connect_database(approval_env.db_path) as connection:
-        with pytest.raises(TrustStoreError):
-            TrustStore().public_key(
-                connection,
-                approver_id="approver-1",
-                key_id="unknown-key",
-                at=T0,
-            )
+    with connect_database(approval_env.db_path) as connection, pytest.raises(TrustStoreError):
+        TrustStore().public_key(
+            connection,
+            approver_id="approver-1",
+            key_id="unknown-key",
+            at=T0,
+        )

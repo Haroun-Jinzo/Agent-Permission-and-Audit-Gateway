@@ -61,6 +61,7 @@ class Config:
 class _UniqueKeyLoader(yaml.SafeLoader):
     pass
 
+
 def _construct_mapping(
     loader: _UniqueKeyLoader,
     node: yaml.MappingNode,
@@ -91,6 +92,7 @@ def _construct_mapping(
 
     return mapping
 
+
 _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
 
 
@@ -104,6 +106,7 @@ def _read_bytes(path: str | Path) -> tuple[Path, bytes]:
 
     return resolved, raw
 
+
 def _parse_yaml(raw: bytes, source: Path) -> Any:
     try:
         text = raw.decode("utf-8")
@@ -111,9 +114,10 @@ def _parse_yaml(raw: bytes, source: Path) -> Any:
         raise LoaderError(f"{source} is not valid UTF-8:") from exc
 
     try:
-        return yaml.load(text, Loader=_UniqueKeyLoader)
+        return yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506 - SafeLoader subclass
     except yaml.YAMLError as exc:
         raise LoaderError(f"invalid YAML in {source}: {exc}") from exc
+
 
 def _parse_yaml_all(raw: bytes, source: Path) -> list[Any]:
     try:
@@ -125,6 +129,7 @@ def _parse_yaml_all(raw: bytes, source: Path) -> list[Any]:
         return list(yaml.load_all(text, Loader=_UniqueKeyLoader))
     except yaml.YAMLError as exc:
         raise LoaderError(f"invalid YAML in {source}: {exc}") from exc
+
 
 def _validate_manifest(document: dict[str, Any], source: Path) -> None:
     if document.get("schema_version") != 1:
@@ -156,7 +161,6 @@ def _validate_manifest(document: dict[str, Any], source: Path) -> None:
         if not all(isinstance(value, str) and value.strip() for value in values):
             raise ManifestError(f"{source}: {field_name} must contain non empty strings")
 
-
     labels = document.get("default_output_labels", [])
     if not isinstance(labels, list):
         raise ManifestError(f"{source}: default_output_labels must be a list")
@@ -187,7 +191,6 @@ def load_manifests(path: str | Path) -> dict[str, LoadedManifest]:
         if not isinstance(document, dict):
             raise ManifestError(f"{resolved}: each document must be a mapping")
 
-        source = f"{resolved}"
         _validate_manifest(document, resolved)
 
         tool = document["tool"]
@@ -196,12 +199,15 @@ def load_manifests(path: str | Path) -> dict[str, LoadedManifest]:
             raise ManifestError(f"{resolved}: duplicate manifest for tool {tool!r}")
 
         file_hash = hashlib.sha256(raw).hexdigest()
-        manifests[tool] = LoadedManifest(document=document, tool=tool, version=document["version"], content_hash=file_hash)
+        manifests[tool] = LoadedManifest(
+            document=document, tool=tool, version=document["version"], content_hash=file_hash
+        )
 
     if not manifests:
         raise ManifestError(f"{resolved}: no manifest documents found")
 
     return manifests
+
 
 def load_policy(path: str | Path) -> LoadedPolicy:
     try:
@@ -239,6 +245,7 @@ def load_policy(path: str | Path) -> LoadedPolicy:
         policy_version=policy_version,
     )
 
+
 def load_config(policy_path: str | Path, manifest_path: str | Path) -> Config:
     try:
         loaded_manifests = load_manifests(manifest_path)
@@ -253,11 +260,17 @@ def load_config(policy_path: str | Path, manifest_path: str | Path) -> Config:
         raise ConfigError(f"invalid policy: {exc}") from exc
 
     try:
-        validate_policy(loaded_policy.document, manifests_documents,)
+        validate_policy(
+            loaded_policy.document,
+            manifests_documents,
+        )
 
     except ReferencePolicyError as exc:
         raise ConfigError(f"invalid policy: {exc}") from exc
     except (KeyError, TypeError, ValueError) as exc:
         raise ConfigError(f"malformed policy: {exc}") from exc
 
-    return Config(policy=loaded_policy, manifests=loaded_manifests,)
+    return Config(
+        policy=loaded_policy,
+        manifests=loaded_manifests,
+    )

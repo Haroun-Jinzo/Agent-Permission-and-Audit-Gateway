@@ -116,9 +116,7 @@ def test_database_remains_read_only_even_if_guard_is_bypassed(
     assert "secret-not-returned" not in str(error.value)
 
     with sqlite3.connect(database_path) as connection:
-        count = connection.execute(
-            "SELECT COUNT(*) FROM sales_summary"
-        ).fetchone()[0]
+        count = connection.execute("SELECT COUNT(*) FROM sales_summary").fetchone()[0]
 
     assert count == 1
 

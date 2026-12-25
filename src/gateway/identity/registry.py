@@ -6,14 +6,16 @@ import secrets
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from gateway.canonical import canonical_json
 from gateway.infra.repository import connect_database
 
+
 class IdentityError(PermissionError):
     """Raised when an identity operation is not authorized or valid."""
+
 
 @dataclass(frozen=True, slots=True)
 class OperatorProof:
@@ -22,6 +24,7 @@ class OperatorProof:
     nonce: str
     signature: str
 
+
 @dataclass(frozen=True, slots=True)
 class RegisteredAgent:
     agent_id: str
@@ -29,30 +32,47 @@ class RegisteredAgent:
     role_id: str
     secret: str
 
+
 @dataclass(frozen=True, slots=True)
 class IssuedToken:
     token: str
     task_id: str
     expires_at: str
 
+
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
+
 
 def format_timestamp(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace(
-        "+00:00", "Z"
+    return value.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def operator_message(
+    *, action: str, parameters: dict[str, str], issued_at: str, nonce: str
+) -> bytes:
+    return canonical_json(
+        {
+            "action": action,
+            "issued_at": issued_at,
+            "nonce": nonce,
+            "parameters": parameters,
+        }
     )
 
-def operator_message(*, action: str, parameters: dict[str, str], issued_at: str, nonce: str) -> bytes:
-    return canonical_json({
-        "action": action,
-        "issued_at": issued_at,
-        "nonce": nonce,
-        "parameters": parameters,
-    })
 
-def verify_operator_proof(connection: sqlite3.connection, proof: OperatorProof, *, action: str, parameters: dict[str, str], now: datetime | None = None) -> str:
-    """Verify an active admin key and consume its one-time request nonce. Returns the key ID if valid, otherwise raises IdentityError."""
+def verify_operator_proof(
+    connection: sqlite3.Connection,
+    proof: OperatorProof,
+    *,
+    action: str,
+    parameters: dict[str, str],
+    now: datetime | None = None,
+) -> str:
+    """Verify an active admin key and consume its one-time request nonce.
+
+    Returns the key ID if valid, otherwise raises IdentityError.
+    """
     current_time = now or utc_now()
 
     try:
@@ -81,20 +101,14 @@ def verify_operator_proof(connection: sqlite3.connection, proof: OperatorProof, 
         (proof.key_id,),
     ).fetchone()
 
-    if (
-        row is None
-        or row["principal_status"] != "active"
-        or row["key_status"] != "active"
-    ):
+    if row is None or row["principal_status"] != "active" or row["key_status"] != "active":
         raise IdentityError("operator is not authorized")
 
     if issued_time < datetime.fromisoformat(row["valid_from"].replace("Z", "+00:00")):
         raise IdentityError("operator key is not valid")
 
     valid_until = row["valid_until"]
-    if valid_until and current_time >= datetime.fromisoformat(
-        valid_until.replace("Z", "+00:00")
-    ):
+    if valid_until and current_time >= datetime.fromisoformat(valid_until.replace("Z", "+00:00")):
         raise IdentityError("operator key is not valid")
 
     from cryptography.exceptions import InvalidSignature
@@ -158,12 +172,16 @@ class AgentRegistry:
         # The plaintext secret is returned only now; the database stores its hash.
         return RegisteredAgent(agent_id, name, role_id, secret)
 
-    def verify_agent_secret(self, agent_id: str, secret: str) -> bool:
+    def verify_agent_secret(self, agent_id: str, secret: str) -> tuple[str, str]:
         supplied_thash = hashlib.sha256(secret.encode("utf-8")).hexdigest()
 
         with connect_database(self._db_path) as connection:
             row = connection.execute(
-                """SELECT secret_hash, role_id FROM agents WHERE agent_id = ? AND status = 'active'""",
+                """
+                SELECT secret_hash, role_id
+                FROM agents
+                WHERE agent_id = ? AND status = 'active'
+                """,
                 (agent_id,),
             ).fetchone()
 
@@ -174,7 +192,7 @@ class AgentRegistry:
 
     def revoke_agent(self, agent_id: str, proof: OperatorProof) -> None:
         with connect_database(self._db_path) as connection:
-            operator_id = verify_operator_proof(
+            verify_operator_proof(
                 connection,
                 proof,
                 action="agent.revoke",
@@ -190,6 +208,7 @@ class AgentRegistry:
             )
             if cursor.rowcount != 1:
                 raise ValueError("agent not found or already revoked")
+
 
 class TokenIssuer:
     def __init__(self, *, lifetime_seconds: int = 3600) -> None:
@@ -208,7 +227,7 @@ class TokenIssuer:
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
         issued_at = utc_now()
         expires_at = issued_at.timestamp() + self._lifetime_seconds
-        expiry = datetime.fromtimestamp(expires_at, timezone.utc)
+        expiry = datetime.fromtimestamp(expires_at, UTC)
 
         connection.execute(
             """

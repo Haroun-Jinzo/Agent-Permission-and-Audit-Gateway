@@ -15,16 +15,23 @@ from gateway.execution.adapters.base import (
 _VIRTUAL_ROOT = PurePosixPath("/data/shared")
 _MAX_RESPONSE_BYTES = 1_000_000
 
+
 @dataclass(frozen=True, slots=True)
 class FileReadResult:
     path: str
     content: str
     labels: frozenset[DataLabel]
 
+
 class FilesAdapter(ToolAdapter):
     """Read files beneath a configured root without following symlinks"""
 
-    def __init__(self, root: str | Path, *, max_response_bytes: int = _MAX_RESPONSE_BYTES,) -> None:
+    def __init__(
+        self,
+        root: str | Path,
+        *,
+        max_response_bytes: int = _MAX_RESPONSE_BYTES,
+    ) -> None:
         root = Path(root).resolve(strict=True)
         if not root.is_dir():
             raise ValueError("root_dir must be an existing directory")
@@ -58,7 +65,7 @@ class FilesAdapter(ToolAdapter):
             external_sink=False,
             sensitive_fields=[],
             derived_facts=[],
-            default_output_labels=set()
+            default_output_labels=set(),
         )
 
     def execute(self, call: ToolCall, credential: str) -> FileReadResult:
@@ -74,16 +81,12 @@ class FilesAdapter(ToolAdapter):
         try:
             content = self._read_beneath_root(relative_parts)
         except OSError as exc:
-            raise AdapterExecutionError(
-                "could not safely read the requested file"
-            ) from exc
+            raise AdapterExecutionError("could not safely read the requested file") from exc
 
         try:
             text = content.decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise AdapterExecutionError(
-                "requested file is not valid UTF-8"
-            ) from exc
+            raise AdapterExecutionError("requested file is not valid UTF-8") from exc
 
         normalized_path = str(PurePosixPath(virtual_path))
         return FileReadResult(
@@ -152,7 +155,6 @@ class FilesAdapter(ToolAdapter):
                 os.close(parent_fd)
             os.close(root_fd)
 
-
     def _labels_for_path(self, path: str) -> set[DataLabel]:
         confidential_root = PurePosixPath("/data/shared/confidential")
         secret_root = PurePosixPath("/data/shared/secrets")
@@ -164,6 +166,7 @@ class FilesAdapter(ToolAdapter):
             return {DataLabel.CONFIDENTIAL}
 
         return set()
+
 
 # Preserve the earlier singular class name for callers that already use it.
 FileAdapter = FilesAdapter

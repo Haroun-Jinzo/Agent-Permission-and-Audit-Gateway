@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import argparse
 import uuid
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable
 
 from gateway.identity.registry import IssuedToken, OperatorProof, format_timestamp
 from gateway.ingress.authenticator import Authenticator
@@ -17,7 +17,11 @@ def add_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]
 
     start = commands.add_parser("start", help="Start a task for an agent")
     start.add_argument("--agent-id", required=True)
-    start.add_argument("--expires-at", required=True, help="Timezone-aware ISO timestamp, e.g. 2026-12-10T12:00:00Z")
+    start.add_argument(
+        "--expires-at",
+        required=True,
+        help="Timezone-aware ISO timestamp, e.g. 2026-12-10T12:00:00Z",
+    )
     _add_operator_options(start)
     start.set_defaults(handler=start_task)
 
@@ -26,9 +30,11 @@ def add_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]
     _add_operator_options(close)
     close.set_defaults(handler=close_task)
 
+
 def _add_operator_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--operator-key", required=True, help="Path to operator Ed25519 PEM key")
     parser.add_argument("--key-id", required=True, help="Registered admin_auth key ID")
+
 
 def start_task(args: argparse.Namespace) -> int:
     expiry = datetime.fromisoformat(args.expires_at.replace("Z", "+00:00"))
@@ -54,6 +60,7 @@ def start_task(args: argparse.Namespace) -> int:
     print(f"Task token (shown once): {issued.token}")
     print(f"Token expires: {issued.expires_at}")
     return 0
+
 
 def close_task(args: argparse.Namespace) -> int:
     proof = args.proof_factory("task.close", {"task_id": args.task_id})

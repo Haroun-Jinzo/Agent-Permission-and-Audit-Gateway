@@ -5,14 +5,23 @@ from datetime import datetime
 
 from gateway.identity.registry import format_timestamp
 
+
 class TrustStoreError(PermissionError):
     """Raised when an approval singer is not trusted."""
 
+
 class TrustStore:
-    def public_key(self, connection: sqlite3.Connection, *, approver_id: str, key_id: str, at: datetime,) -> bytes:
+    def public_key(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        approver_id: str,
+        key_id: str,
+        at: datetime,
+    ) -> bytes:
         if at.tzinfo is None or at.utcoffset() is None:
             raise ValueError("at must be timezone-aware")
-        
+
         timestamp = format_timestamp(at)
 
         row = connection.execute(
@@ -30,7 +39,8 @@ class TrustStore:
               AND k.valid_from <= ?
               AND (k.valid_until IS NULL OR k.valid_until > ?)
             """,
-            (approver_id, key_id, timestamp, timestamp),).fetchone()
+            (approver_id, key_id, timestamp, timestamp),
+        ).fetchone()
 
         if row is None:
             raise TrustStoreError("approver signing key is not active or valid ")
@@ -44,4 +54,3 @@ class TrustStore:
             raise TrustStoreError("stored public key has the wrong length")
 
         return key_bytes
-

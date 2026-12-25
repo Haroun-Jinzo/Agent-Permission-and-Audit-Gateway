@@ -14,13 +14,8 @@ SPEC_DIR = Path(__file__).resolve().parents[2] / "spec"
 with (SPEC_DIR / "example-policy.yaml").open(encoding="utf-8") as policy_file:
     POLICY = yaml.safe_load(policy_file)
 
-with (SPEC_DIR / "example-manifests.yaml").open(
-    encoding="utf-8"
-) as manifest_file:
-    MANIFESTS = {
-        document["tool"]: document
-        for document in yaml.safe_load_all(manifest_file)
-    }
+with (SPEC_DIR / "example-manifests.yaml").open(encoding="utf-8") as manifest_file:
+    MANIFESTS = {document["tool"]: document for document in yaml.safe_load_all(manifest_file)}
 
 
 def _evaluate(
@@ -301,11 +296,7 @@ def test_reference_policy_fails_closed_for_unknown_tool() -> None:
 def test_erroring_allow_rule_does_not_grant_access() -> None:
     policy = {
         **POLICY,
-        "rules": [
-            rule
-            for rule in POLICY["rules"]
-            if rule["rule_id"] == "R-FILE-READ"
-        ],
+        "rules": [rule for rule in POLICY["rules"] if rule["rule_id"] == "R-FILE-READ"],
     }
     result = evaluate(
         policy,
@@ -325,9 +316,7 @@ def test_erroring_allow_rule_does_not_grant_access() -> None:
         lambda policy: policy["rules"].append(copy.deepcopy(policy["rules"][0])),
         lambda policy: policy["rules"][1]["when"]["all"][0].update(arg="paht"),
         lambda policy: policy["rules"][2]["when"]["all"][0].pop("quantifier"),
-        lambda policy: policy["rules"][1]["when"]["all"][0].update(
-            list="no_such_list"
-        ),
+        lambda policy: policy["rules"][1]["when"]["all"][0].update(list="no_such_list"),
         lambda policy: policy["rules"][5]["when"]["all"].append(
             {"arg": "to", "op": "equals", "value": "x"}
         ),

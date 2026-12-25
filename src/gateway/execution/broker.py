@@ -3,8 +3,10 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Protocol
 
+
 class CredentialUnavailableError(Exception):
     """Raised when a required tool credential is not available"""
+
 
 class CredentialProvider(Protocol):
     """Resolve a tool credential, preferably from a secret manager"""
@@ -12,6 +14,7 @@ class CredentialProvider(Protocol):
     def credential_for(self, role: str, tool: str) -> str | None:
         """Return the credential for this role and tool, or None if absent."""
         ...
+
 
 class CredentialBroker:
     def __init__(
@@ -23,11 +26,7 @@ class CredentialBroker:
         self._provider = provider
         self._credential_required_tools = frozenset(credential_required_tools)
 
-
-        if not all(
-            isinstance(tool, str) and tool.strip()
-            for tool in credential_required_tools
-        ):
+        if not all(isinstance(tool, str) and tool.strip() for tool in credential_required_tools):
             raise ValueError("credential_required_tools must contain tool names")
 
     def resolve(self, *, role: str, tool: str) -> str:

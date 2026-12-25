@@ -9,8 +9,10 @@ from typing import Any
 from gateway.canonical import CanonicalError, canonical_json
 from gateway.decision.models import ToolCall, ToolManifest
 
+
 class RequestNormalizationError(ValueError):
     """Raised when a tool request cannot be normalized safely."""
+
 
 class _FrozenDict(dict[str, Any]):
     """A dict-compatible immutable mapping for adapter compatibility."""
@@ -39,7 +41,7 @@ class _FrozenDict(dict[str, Any]):
     def update(self, *args: Any, **kwargs: Any) -> None:
         raise TypeError("normalized request is immutable")
 
-    def __ior__(self, other: Mapping[str, Any]) -> _FrozenDict:
+    def __ior__(self, other: Mapping[str, Any]) -> _FrozenDict:  # type: ignore[override,misc]
         raise TypeError("normalized request is immutable")
 
 
@@ -61,10 +63,10 @@ class _FrozenList(list[Any]):
     def extend(self, values: Any) -> None:
         raise TypeError("normalized request is immutable")
 
-    def insert(self, index: int, value: Any) -> None:
+    def insert(self, index: int, value: Any) -> None:  # type: ignore[override]
         raise TypeError("normalized request is immutable")
 
-    def pop(self, index: int = -1) -> Any:
+    def pop(self, index: int = -1) -> Any:  # type: ignore[override]
         raise TypeError("normalized request is immutable")
 
     def remove(self, value: Any) -> None:
@@ -76,10 +78,10 @@ class _FrozenList(list[Any]):
     def sort(self, *, key: Any = None, reverse: bool = False) -> None:
         raise TypeError("normalized request is immutable")
 
-    def __iadd__(self, values: Any) -> _FrozenList:
+    def __iadd__(self, values: Any) -> _FrozenList:  # type: ignore[misc]
         raise TypeError("normalized request is immutable")
 
-    def __imul__(self, count: int) -> _FrozenList:
+    def __imul__(self, count: int) -> _FrozenList:  # type: ignore[override,misc]
         raise TypeError("normalized request is immutable")
 
 
@@ -89,11 +91,16 @@ class NormalizedRequest:
     canonical_bytes: bytes
     derived_facts: _FrozenDict
 
+
 FactExtractor = Callable[[ToolCall], Any]
 
 
 class RequestNormalizer:
-    def __init__(self, path_roots: Mapping[str, str] | None = None, fact_extractors: Mapping[str, FactExtractor] | None = None) -> None:
+    def __init__(
+        self,
+        path_roots: Mapping[str, str] | None = None,
+        fact_extractors: Mapping[str, FactExtractor] | None = None,
+    ) -> None:
         self._path_roots = dict(path_roots or {})
         self._fact_extractors = dict(fact_extractors or {})
 
@@ -119,13 +126,15 @@ class RequestNormalizer:
                 arguments=frozen_arguments,
                 approval_id=call.approval_id,
             )
-            request_bytes = canonical_json(normalized_call.to_dict())  
+            request_bytes = canonical_json(normalized_call.to_dict())
 
             derived: dict[str, Any] = {}
             for fact_name in manifest.derived_facts:
                 extractor = self._fact_extractors.get(fact_name)
                 if extractor is None:
-                    raise RequestNormalizationError(f"no extractor registered for derived fact {fact_name!r}")
+                    raise RequestNormalizationError(
+                        f"no extractor registered for derived fact {fact_name!r}"
+                    )
                 fact_value = self._freeze(self._copy_json(extractor(normalized_call)))
                 canonical_json(fact_value)  # validate fact value is JSON-serializable
                 derived[fact_name] = fact_value
@@ -136,9 +145,13 @@ class RequestNormalizer:
                 derived_facts=_FrozenDict(derived),
             )
         except CanonicalError as exc:
-            raise RequestNormalizationError("request contains values unsupported by canonical JSON") from exc
+            raise RequestNormalizationError(
+                "request contains values unsupported by canonical JSON"
+            ) from exc
 
-    def _normalize_paths(self, value: Any, schema: dict[str, Any], tool: str, location: tuple[str, ...]) -> Any:
+    def _normalize_paths(
+        self, value: Any, schema: dict[str, Any], tool: str, location: tuple[str, ...]
+    ) -> Any:
         if schema.get("format") == "path":
             if not isinstance(value, str):
                 return value
@@ -157,7 +170,7 @@ class RequestNormalizer:
                     nested,
                     properties.get(key, {}),
                     tool=tool,
-                    location=location + (key,),
+                    location=(*location, key),
                 )
                 if isinstance(properties.get(key, {}), dict)
                 else nested
@@ -172,13 +185,12 @@ class RequestNormalizer:
                         nested,
                         items_schema,
                         tool=tool,
-                        location=location + (str(index),),
+                        location=(*location, str(index)),
                     )
                     for index, nested in enumerate(value)
                 ]
-            
-        return value
 
+        return value
 
     @staticmethod
     def _normalize_path(value: str, root: str) -> str:
@@ -193,9 +205,7 @@ class RequestNormalizer:
         if not normalized_path.is_relative_to(normalized_root):
             raise RequestNormalizationError("path escapes its configured root")
         if normalized_path == normalized_root:
-            raise RequestNormalizationError( 
-                "path must not be the same as the configured root"
-            )
+            raise RequestNormalizationError("path must not be the same as the configured root")
 
         return str(normalized_path)
 
@@ -234,9 +244,7 @@ class RequestNormalizer:
                 child_schema = properties.get(key)
                 if child_schema is not None:
                     if not isinstance(child_schema, dict):
-                        raise RequestNormalizationError(
-                            f"{path}.{key} has an invalid schema"
-                        )
+                        raise RequestNormalizationError(f"{path}.{key} has an invalid schema")
                     self._validate(nested, child_schema, path=f"{path}.{key}")
             return
 
@@ -277,9 +285,7 @@ class RequestNormalizer:
                 raise RequestNormalizationError(f"{path} must be a boolean")
             return
 
-        raise RequestNormalizationError(
-            f"{path} uses unsupported schema type {value_type!r}"
-        )
+        raise RequestNormalizationError(f"{path} uses unsupported schema type {value_type!r}")
 
     @staticmethod
     def _validate_numeric_bounds(
@@ -307,10 +313,7 @@ class RequestNormalizer:
     @classmethod
     def _freeze(cls, value: Any) -> Any:
         if isinstance(value, dict):
-            return _FrozenDict({
-                key: cls._freeze(nested)
-                for key, nested in value.items()
-            })
+            return _FrozenDict({key: cls._freeze(nested) for key, nested in value.items()})
         if isinstance(value, list):
             result = _FrozenList()
             list.extend(result, (cls._freeze(item) for item in value))

@@ -3,13 +3,28 @@
 This is a specification you can run, not the production engine. It pins down precedence,
 defaults, and failure behavior so the real engine can be tested against the same cases.
 """
+
 import posixpath
+from collections.abc import Iterator
+from typing import Any
 from urllib.parse import urlparse
 
 EFFECTS = ("allow", "ask", "block")
 PRECEDENCE = {"block": 3, "ask": 2, "allow": 1}
-OPS = {"equals", "not_equals", "in", "not_in", "path_within", "path_not_within",
-       "domain_in", "domain_not_in", "lt", "lte", "gt", "gte"}
+OPS = {
+    "equals",
+    "not_equals",
+    "in",
+    "not_in",
+    "path_within",
+    "path_not_within",
+    "domain_in",
+    "domain_not_in",
+    "lt",
+    "lte",
+    "gt",
+    "gte",
+}
 RISK_ORDER = ["low", "medium", "high", "critical"]
 LABELS = {"PUBLIC", "CONFIDENTIAL", "SECRET", "UNTRUSTED"}
 
@@ -23,7 +38,7 @@ class PolicyError(Exception):
 
 
 # ---------------------------------------------------------------- validation
-def validate(policy, manifests):
+def validate(policy: dict[str, Any], manifests: dict[str, Any]) -> None:
     """Reject a policy document that is ambiguous or refers to things that do not exist."""
     if policy.get("schema_version") != 1:
         raise PolicyError("unsupported schema_version")
@@ -61,10 +76,14 @@ def validate(policy, manifests):
                         if top not in props:
                             raise PolicyError(f"{rid}: {t} has no argument {leaf['arg']}")
                         if props[top].get("type") == "array" and "quantifier" not in leaf:
-                            raise PolicyError(f"{rid}: array argument {leaf['arg']} needs a quantifier")
+                            raise PolicyError(
+                                f"{rid}: array argument {leaf['arg']} needs a quantifier"
+                            )
                     else:
                         if leaf["derived"] not in m.get("derived_facts", []):
-                            raise PolicyError(f"{rid}: {t} does not declare derived fact {leaf['derived']}")
+                            raise PolicyError(
+                                f"{rid}: {t} does not declare derived fact {leaf['derived']}"
+                            )
                 if leaf.get("op") not in OPS:
                     raise PolicyError(f"{rid}: unknown op {leaf.get('op')}")
                 if "list" in leaf and leaf["list"] not in lists:
@@ -81,11 +100,13 @@ def validate(policy, manifests):
                 raise PolicyError(f"{rid}: unknown condition {leaf}")
 
 
-def _leaves(node):
+def _leaves(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
     if "all" in node:
-        for n in node["all"]: yield from _leaves(n)
+        for n in node["all"]:
+            yield from _leaves(n)
     elif "any" in node:
-        for n in node["any"]: yield from _leaves(n)
+        for n in node["any"]:
+            yield from _leaves(n)
     elif "not" in node:
         yield from _leaves(node["not"])
     else:
@@ -93,7 +114,7 @@ def _leaves(node):
 
 
 # ---------------------------------------------------------------- evaluation
-def _resolve(call_args, path):
+def _resolve(call_args: dict[str, Any], path: str) -> Any:
     cur = call_args
     for key in path.split("."):
         if not isinstance(cur, dict) or key not in cur:
@@ -101,39 +122,43 @@ def _resolve(call_args, path):
         cur = cur[key]
     return cur
 
+
 _ABSENT = object()
 
 
-def _domain(value):
+def _domain(value: str) -> str:
     if not isinstance(value, str):
         raise EvalError("domain operand must be a string")
     host = value.rsplit("@", 1)[1] if "@" in value else (urlparse(value).hostname or value)
     return host.strip().lower()
 
 
-def _domain_match(host, entry):
+def _domain_match(host: str, entry: str) -> bool:
     entry = entry.lower()
     return host == entry or host.endswith("." + entry)
 
 
-def _norm_path(value):
+def _norm_path(value: Any) -> str:
     if not isinstance(value, str) or not value.startswith("/"):
         raise EvalError("path must be an absolute string")
     return posixpath.normpath(value)
 
 
-def _within(path, base):
+def _within(path: str, base: str) -> bool:
     base = posixpath.normpath(base)
     return path == base or path.startswith(base.rstrip("/") + "/")
 
 
-def _apply(op, value, operand):
+def _apply(op: str, value: Any, operand: Any) -> bool:
     """Apply one operator to one scalar value. operand is a scalar or, for in/not_in, a list."""
-    if op == "equals":     return value == operand
-    if op == "not_equals": return value != operand
+    if op == "equals":
+        return bool(value == operand)
+    if op == "not_equals":
+        return bool(value != operand)
     if op in ("in", "not_in"):
-        if not isinstance(operand, list): operand = [operand]
-        return (value in operand) if op == "in" else (value not in operand)
+        if not isinstance(operand, list):
+            operand = [operand]
+        return bool((value in operand) if op == "in" else (value not in operand))
     if op in ("path_within", "path_not_within"):
         p = _norm_path(value)
         ops = operand if isinstance(operand, list) else [operand]
@@ -145,25 +170,38 @@ def _apply(op, value, operand):
         inside = any(_domain_match(h, e) for e in ops)
         return inside if op == "domain_in" else not inside
     if op in ("lt", "lte", "gt", "gte"):
-        if isinstance(value, bool) or not isinstance(value, int) or isinstance(operand, bool) or not isinstance(operand, int):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or isinstance(operand, bool)
+            or not isinstance(operand, int)
+        ):
             raise EvalError("numeric comparison needs integers")
-        return {"lt": value < operand, "lte": value <= operand, "gt": value > operand, "gte": value >= operand}[op]
+        return {
+            "lt": value < operand,
+            "lte": value <= operand,
+            "gt": value > operand,
+            "gte": value >= operand,
+        }[op]
     raise EvalError(f"unknown op {op}")
 
 
-def _leaf(leaf, ctx):
+def _leaf(leaf: dict[str, Any], ctx: dict[str, Any]) -> bool:
     if "task_labels" in leaf:
         labels = ctx["labels"]
         res = True
         for k, v in leaf["task_labels"].items():
-            if k == "any_of":  res = res and bool(labels & set(v))
-            if k == "all_of":  res = res and set(v) <= labels
-            if k == "none_of": res = res and not (labels & set(v))
+            if k == "any_of":
+                res = res and bool(labels & set(v))
+            if k == "all_of":
+                res = res and set(v) <= labels
+            if k == "none_of":
+                res = res and not (labels & set(v))
         return res
     if "manifest" in leaf:
         if leaf["manifest"] != "external_sink":
             raise EvalError("unknown manifest field")
-        return ctx["manifest"].get("external_sink", False) == leaf["equals"]
+        return bool(ctx["manifest"].get("external_sink", False) == leaf["equals"])
     if "tool_risk" in leaf:
         at_least = leaf["tool_risk"]["at_least"]
         return RISK_ORDER.index(ctx["manifest"]["risk"]) >= RISK_ORDER.index(at_least)
@@ -180,41 +218,65 @@ def _leaf(leaf, ctx):
         if q not in ("any", "all"):
             raise EvalError("list value needs a quantifier")
         results = [_apply(leaf["op"], v, operand) for v in value]
-        return any(results) if q == "any" else all(results)   # all([]) is True, any([]) is False
+        return any(results) if q == "any" else all(results)  # all([]) is True, any([]) is False
     return _apply(leaf["op"], value, operand)
 
 
-def _when(node, ctx):
-    if "all" in node: return all(_when(n, ctx) for n in node["all"])
-    if "any" in node: return any(_when(n, ctx) for n in node["any"])
-    if "not" in node: return not _when(node["not"], ctx)
+def _when(node: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    if "all" in node:
+        return all(_when(n, ctx) for n in node["all"])
+    if "any" in node:
+        return any(_when(n, ctx) for n in node["any"])
+    if "not" in node:
+        return not _when(node["not"], ctx)
     return _leaf(node, ctx)
 
 
-def evaluate(policy, manifests, *, role, tool, arguments, derived=None, task_labels=()):
+def evaluate(
+    policy: dict[str, Any],
+    manifests: dict[str, Any],
+    *,
+    role: str,
+    tool: str,
+    arguments: dict[str, Any],
+    derived: dict[str, Any] | None = None,
+    task_labels: tuple[str, ...] = (),
+) -> dict[str, Any]:
     """Return {decision, rule_ids, errors}. Default deny. Most restrictive effect wins.
     On any evaluation error: allow rules do not fire; block and ask rules fire."""
     try:
         manifest = manifests[tool]
-        ctx = {"arguments": arguments, "derived": derived or {}, "labels": set(task_labels),
-               "manifest": manifest, "lists": policy.get("lists", {})}
+        ctx = {
+            "arguments": arguments,
+            "derived": derived or {},
+            "labels": set(task_labels),
+            "manifest": manifest,
+            "lists": policy.get("lists", {}),
+        }
         fired, errors = [], []
         for r in policy["rules"]:
             a = r["applies_to"]
-            if ("*" not in a["roles"] and role not in a["roles"]) or ("*" not in a["tools"] and tool not in a["tools"]):
+            if ("*" not in a["roles"] and role not in a["roles"]) or (
+                "*" not in a["tools"] and tool not in a["tools"]
+            ):
                 continue
             try:
                 hit = _when(r.get("when", {"all": []}), ctx)
             except EvalError as e:
                 errors.append(f"{r['rule_id']}: {e}")
-                hit = r["effect"] in ("block", "ask")      # fail closed
+                hit = r["effect"] in ("block", "ask")  # fail closed
             if hit:
                 fired.append(r)
         if not fired:
             return {"decision": "BLOCK", "rule_ids": ["DEFAULT-DENY"], "errors": errors}
         top = max(PRECEDENCE[r["effect"]] for r in fired)
-        ordered = sorted(fired, key=lambda r: -PRECEDENCE[r["effect"]])   # stable: document order inside an effect
-        return {"decision": {3: "BLOCK", 2: "ASK", 1: "ALLOW"}[top],
-                "rule_ids": [r["rule_id"] for r in ordered], "errors": errors}
-    except Exception as e:                                                # engine failure: fail closed
+        ordered = sorted(
+            fired, key=lambda r: -PRECEDENCE[r["effect"]]
+        )  # stable: document order inside an effect
+        return {
+            "decision": {3: "BLOCK", 2: "ASK", 1: "ALLOW"}[top],
+            "rule_ids": [r["rule_id"] for r in ordered],
+            "errors": errors,
+        }
+    except Exception as e:  # engine failure: fail closed
         return {"decision": "BLOCK", "rule_ids": ["ENGINE-ERROR"], "errors": [repr(e)]}

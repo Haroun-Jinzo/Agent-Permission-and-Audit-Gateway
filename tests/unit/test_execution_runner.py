@@ -137,9 +137,7 @@ def make_runner(
 
 def test_runner_filters_adapter_result_and_preserves_labels() -> None:
     secret = "role-specific-test-secret"
-    provider = FakeCredentialProvider(
-        {("analyst", "echo"): secret}
-    )
+    provider = FakeCredentialProvider({("analyst", "echo"): secret})
     adapter = EchoAdapter()
     runner = make_runner(provider=provider, adapter=adapter)
 
@@ -149,9 +147,7 @@ def test_runner_filters_adapter_result_and_preserves_labels() -> None:
     assert provider.calls == [("analyst", "echo")]
     assert isinstance(response.data, dict)
     assert secret not in repr(response.data)
-    assert response.data["message"] == (
-        "adapter accidentally included [REDACTED]"
-    )
+    assert response.data["message"] == ("adapter accidentally included [REDACTED]")
     assert response.data["password"] == "[REDACTED]"
     assert response.labels == {
         DataLabel.PUBLIC,
@@ -161,9 +157,7 @@ def test_runner_filters_adapter_result_and_preserves_labels() -> None:
 
 
 def test_policy_denial_prevents_credential_lookup_and_execution() -> None:
-    provider = FakeCredentialProvider(
-        {("analyst", "echo"): "test-secret"}
-    )
+    provider = FakeCredentialProvider({("analyst", "echo"): "test-secret"})
     adapter = EchoAdapter()
     runner = make_runner(
         provider=provider,

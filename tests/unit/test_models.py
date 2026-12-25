@@ -20,9 +20,7 @@ def test_tool_call_hash_matches_published_vector() -> None:
         },
     )
 
-    assert call.call_hash == (
-        "7f9b4913798426a3cca83230761db396c9e639704ed34ef677b541f7440b1764"
-    )
+    assert call.call_hash == ("7f9b4913798426a3cca83230761db396c9e639704ed34ef677b541f7440b1764")
 
 
 def test_approval_id_is_excluded_from_call_hash() -> None:
@@ -44,7 +42,7 @@ def test_approval_id_is_excluded_from_call_hash() -> None:
 
 
 def test_tool_call_rejects_invalid_fields() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="agent_id"):
         ToolCall("", "task-1", "send_email", {})
 
     with pytest.raises(TypeError):
@@ -72,7 +70,7 @@ def test_tool_manifest_validates_risk_and_labels() -> None:
 
     assert manifest.risk == "high"
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="risk"):
         ToolManifest("send_email", 1, {}, risk="unknown")
 
     with pytest.raises(TypeError):
@@ -94,7 +92,7 @@ def test_decision_result_validates_and_normalizes_decision() -> None:
 
     assert result.decision is Decision.BLOCK
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="decision"):
         DecisionResult(
             decision="INVALID",
             rule_id="R1",

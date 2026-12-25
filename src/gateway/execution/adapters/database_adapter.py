@@ -28,7 +28,12 @@ class DatabaseAdapter(ToolAdapter):
     _MAX_ROWS = 1000
     _MAX_SQL_LENGTH = 4000
 
-    def __init__(self, db_path: str | Path, allowed_tables: set[str] | frozenset[str], guard: SqlGuard | None = None) -> None:
+    def __init__(
+        self,
+        db_path: str | Path,
+        allowed_tables: set[str] | frozenset[str],
+        guard: SqlGuard | None = None,
+    ) -> None:
         path = Path(db_path).resolve(strict=True)
         if not path.is_file():
             raise ValueError("db_path must identify an existing database file")
@@ -36,10 +41,7 @@ class DatabaseAdapter(ToolAdapter):
         if not allowed_tables:
             raise ValueError("allowed_tables must not be empty")
 
-        if not all(
-            isinstance(table, str) and table.strip()
-            for table in allowed_tables
-        ):
+        if not all(isinstance(table, str) and table.strip() for table in allowed_tables):
             raise ValueError("allowed_tables must contain non-empty table names")
 
         self._db_path = path
@@ -54,8 +56,7 @@ class DatabaseAdapter(ToolAdapter):
                 "type": "object",
                 "properties": {
                     "sql": {"type": "string", "minLength": 1, "maxLength": self._MAX_SQL_LENGTH},
-
-                "max_rows": {
+                    "max_rows": {
                         "type": "integer",
                         "minimum": 1,
                         "maximum": self._MAX_ROWS,
@@ -71,7 +72,7 @@ class DatabaseAdapter(ToolAdapter):
             default_output_labels={
                 DataLabel.CONFIDENTIAL,
                 DataLabel.UNTRUSTED,
-            }
+            },
         )
 
     def execute(self, call: ToolCall, credential: str) -> DatabaseQueryResult:
@@ -99,7 +100,7 @@ class DatabaseAdapter(ToolAdapter):
                 fetched_rows = cursor.fetchmany(max_rows + 1)
 
         except sqlite3.Error as exc:
-            #Avoid including SQL or credentials in outward-facing error.
+            # Avoid including SQL or credentials in outward-facing error.
             raise AdapterExecutionError("database query failed") from exc
 
         truncated = len(fetched_rows) > max_rows
@@ -132,7 +133,13 @@ class DatabaseAdapter(ToolAdapter):
         return connection
 
     @staticmethod
-    def _authorize_read_only(action: int, arg1: str | None, arg2: str | None, database_name: str | None, source: str | None,) -> int:
+    def _authorize_read_only(
+        action: int,
+        arg1: str | None,
+        arg2: str | None,
+        database_name: str | None,
+        source: str | None,
+    ) -> int:
         del arg1, arg2, database_name, source
 
         allowed_actions = {
@@ -141,8 +148,4 @@ class DatabaseAdapter(ToolAdapter):
             sqlite3.SQLITE_FUNCTION,
             sqlite3.SQLITE_RECURSIVE,
         }
-        return (
-            sqlite3.SQLITE_OK
-            if action in allowed_actions
-            else sqlite3.SQLITE_DENY
-        )
+        return sqlite3.SQLITE_OK if action in allowed_actions else sqlite3.SQLITE_DENY
